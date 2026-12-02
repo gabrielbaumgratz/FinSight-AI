@@ -19,97 +19,97 @@ answers fast, but invents numbers and never says where they came from. In financ
 an answer without a source is useless.
 
 6
-00:00:32,200 --> 00:00:40,617
+00:00:32,200 --> 00:00:40,982
 This workspace holds reports from three fictional companies. Each one was parsed,
 
 7
-00:00:40,917 --> 00:00:49,334
+00:00:41,282 --> 00:00:50,064
 split into chunks, embedded with a local model and indexed in PostgreSQL with
 
 8
-00:00:49,634 --> 00:00:58,051
+00:00:50,364 --> 00:00:59,146
 pgvector.
 
 9
-00:00:58,351 --> 00:01:06,104
+00:00:59,446 --> 00:01:04,537
 Uploading returns immediately. A Celery worker extracts the text, keeps page
 
 10
-00:01:06,404 --> 00:01:14,157
+00:01:04,837 --> 00:01:09,929
 numbers, detects headings and tables, infers company and period, and indexes the
 
 11
-00:01:14,457 --> 00:01:22,210
+00:01:10,229 --> 00:01:15,320
 document.
 
 12
-00:01:22,510 --> 00:01:41,942
+00:01:15,620 --> 00:01:26,603
 A question: why did Northwind revenue fall in 2024? Vector and full-text search run
 
 13
-00:01:42,242 --> 00:02:01,674
+00:01:26,903 --> 00:01:37,886
 together, are fused with reciprocal rank fusion, and a local cross-encoder reranks
 
 14
-00:02:01,974 --> 00:02:21,406
+00:01:38,186 --> 00:01:49,169
 the candidates.
 
 15
-00:02:21,706 --> 00:02:29,477
+00:01:49,469 --> 00:01:57,215
 Each claim carries a source marker. The backend checks that every marker exists and
 
 16
-00:02:29,777 --> 00:02:37,548
+00:01:57,515 --> 00:02:05,262
 every number appears in the cited source. These answers come from the mock provider,
 
 17
-00:02:37,848 --> 00:02:45,619
+00:02:05,562 --> 00:02:13,308
 and the interface says so.
 
 18
-00:02:45,919 --> 00:03:15,451
+00:02:13,608 --> 00:02:33,304
 One click opens the original PDF on the cited page, with the excerpt highlighted.
 
 19
-00:03:15,751 --> 00:03:27,249
+00:02:33,604 --> 00:02:42,520
 The retrieval trace shows vector rank, text rank, fused score and rerank score for
 
 20
-00:03:27,549 --> 00:03:39,047
+00:02:42,820 --> 00:02:51,736
 each candidate.
 
 21
-00:03:39,347 --> 00:04:04,775
+00:02:52,036 --> 00:03:04,551
 When the documents do not cover a question, like revenue in 2019, FinSight says so
 
 22
-00:04:05,075 --> 00:04:30,503
+00:03:04,851 --> 00:03:17,366
 instead of guessing.
 
 23
-00:04:30,803 --> 00:04:44,876
+00:03:17,666 --> 00:03:31,553
 Comparisons use figures extracted from tables and computed in Python with decimals.
 
 24
-00:04:45,176 --> 00:04:59,248
+00:03:31,853 --> 00:03:45,739
 Every value links to its page; no language model is involved.
 
 25
-00:04:59,548 --> 00:05:11,749
+00:03:46,039 --> 00:03:57,819
 Quality is measured: recall, MRR and nDCG for six retrieval setups, plus
 
 26
-00:05:12,049 --> 00:05:24,249
+00:03:58,118 --> 00:04:09,898
 faithfulness, citation correctness and abstention on unanswerable questions.
 
 27
-00:05:24,549 --> 00:05:35,249
+00:04:10,198 --> 00:04:20,898
 Under the hood: FastAPI, Celery, PostgreSQL with pgvector, local embedding and
 
 28
-00:05:35,549 --> 00:05:46,249
+00:04:21,198 --> 00:04:31,898
 reranking models, and a provider layer for Anthropic, OpenAI or a local model.
 
 29
-00:05:46,549 --> 00:05:54,249
+00:04:32,198 --> 00:04:39,898
 FinSight AI. Answers you can check.

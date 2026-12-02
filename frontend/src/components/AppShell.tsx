@@ -39,11 +39,11 @@ const NAV = [
 ]
 
 const FRAME_BTN =
-  'flex size-8 items-center justify-center rounded-lg text-frame-muted transition-colors hover:bg-frame-active hover:text-frame-foreground focus-visible:outline-2 focus-visible:outline-saffron'
+  'flex size-8 items-center justify-center rounded-lg text-frame-muted transition-colors hover:bg-frame-active hover:text-frame-foreground focus-visible:outline-2 focus-visible:outline-ember'
 
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-saffron',
+    'flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ember',
     isActive ? 'bg-frame-active font-medium text-frame-foreground' : 'text-frame-muted hover:bg-frame-active hover:text-frame-foreground',
   )
 }
@@ -58,10 +58,10 @@ function OrgSwitcher({ onNew }: { onNew: () => void }) {
       label={t('Organization')}
       tour="org-switcher"
       width="w-[216px]"
-      buttonClassName="flex h-12 w-full items-center gap-2.5 rounded-xl bg-frame-active px-2.5 text-left transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-saffron"
+      buttonClassName="flex h-12 w-full items-center gap-2.5 rounded-xl bg-frame-active px-2.5 text-left transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-ember"
       button={
         <>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-saffron text-sm font-bold text-frame-ink">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ember text-sm font-bold text-frame-ink">
             {(current?.name ?? '?').slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1">
@@ -123,7 +123,7 @@ function SidebarBody({ onNavigate, onNewOrg, onTour }: { onNavigate?: () => void
               <>
                 <Icon className="size-4" strokeWidth={1.6} aria-hidden="true" />
                 {t(label)}
-                {isActive && <span className="ml-auto size-1.5 rounded-full bg-saffron" aria-hidden="true" />}
+                {isActive && <span className="ml-auto size-1.5 rounded-full bg-ember" aria-hidden="true" />}
               </>
             )}
           </NavLink>
@@ -217,7 +217,7 @@ function TopControls({ onTour }: { onTour: () => void }) {
         label={t('Account menu')}
         align="right"
         width="w-64"
-        buttonClassName="ml-1 flex size-8 items-center justify-center rounded-full bg-saffron text-xs font-bold text-frame-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+        buttonClassName="ml-1 flex size-8 items-center justify-center rounded-full bg-ember text-xs font-bold text-frame-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember"
         button={initials}
       >
         {(close) => (

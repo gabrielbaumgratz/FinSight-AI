@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { useState } from 'react'
+import { Check, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { Empty, ErrorLine, PageHeader, Panel, Rows, StatusPill } from '@/components/common'
 import { LinkButton } from '@/components/LinkButton'
@@ -35,6 +36,21 @@ function kpiLabel(label: string, pick: (en: string, pt: string, es: string) => s
 export function Dashboard() {
   const { t, pick } = useI18n()
   const tour = useTour()
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('finsight.checklist.dismissed') === '1'
+    } catch {
+      return false
+    }
+  })
+  const dismiss = () => {
+    setDismissed(true)
+    try {
+      localStorage.setItem('finsight.checklist.dismissed', '1')
+    } catch {
+      /* vale só para esta visita */
+    }
+  }
   const q = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api.get<DashboardSummary>('/dashboard/summary'),
@@ -74,7 +90,8 @@ export function Dashboard() {
     { done: (d?.recent_conversations.length ?? 0) > 0, title: t('Ask your first question'), text: t('Try: Why did revenue change this year?'), to: '/research', cta: t('Ask a question') },
     { done: tourDone(), title: t('See how it works'), text: t('A one-minute tour of every screen.'), onClick: tour.start, cta: t('Start') },
   ]
-  const showChecklist = !!d && steps.some((x) => !x.done)
+  const doneCount = steps.filter((x) => x.done).length
+  const showChecklist = !!d && !dismissed && doneCount < steps.length
 
   return (
     <>
@@ -92,7 +109,15 @@ export function Dashboard() {
 
       {showChecklist && (
         <section className="mb-3 rounded-xl border bg-card p-5" aria-labelledby="start-title">
-          <h2 id="start-title" className="text-base font-semibold">{t('Get started in three steps')}</h2>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="start-title" className="text-base font-semibold">{t('Get started in three steps')}</h2>
+              <p className="num mt-0.5 text-xs text-muted-foreground">{t('{done} of {total} done', { done: doneCount, total: steps.length })}</p>
+            </div>
+            <button type="button" onClick={dismiss} aria-label={t('Hide this guide')} title={t('Hide this guide')} className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+              <X className="size-4" />
+            </button>
+          </div>
           <ol className="mt-4 grid gap-3 md:grid-cols-3">
             {steps.map((s, i) => (
               <li key={s.title} className={`flex flex-col rounded-lg border p-4 ${s.done ? 'bg-muted/50' : 'bg-background'}`}>

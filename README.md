@@ -1,126 +1,353 @@
+<div align="center">
+
 # FinSight AI
 
-**Pesquisa em documentos financeiros com respostas ancoradas em evidência.** Envie relatórios anuais, trimestrais e apresentações de resultados; pergunte em linguagem natural; receba respostas em que cada afirmação aponta para o documento, a página e o trecho de onde veio — ou um "os documentos não contêm evidência suficiente".
+**Pergunte aos seus relatórios financeiros. Receba respostas que mostram a página de onde vieram.**
 
-[English version](README.en.md) · [Documentação](docs/README.md) · [Primeiros passos](docs/getting-started.md) · [Avaliação](docs/evaluation.md)
+Plataforma de pesquisa em documentos financeiros baseada em **RAG** (Retrieval-Augmented Generation): cada resposta cita o documento, a página e o trecho exato, e o backend confere citações e números antes de mostrar qualquer coisa. Quando os documentos não cobrem a pergunta, ela diz isso em vez de chutar.
 
-![Pesquisa com citações e trilha de evidência](docs/assets/screenshots/06-question-and-answer.png)
+![Python](https://img.shields.io/badge/Python-3.12-2e8b57?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-17603a?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-123d2b?style=flat-square&logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-17603a?style=flat-square&logo=postgresql&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-56%20backend%20%2B%205%20frontend-f07b24?style=flat-square)
+![Idiomas](https://img.shields.io/badge/interface-PT%20%C2%B7%20EN%20%C2%B7%20ES-f07b24?style=flat-square)
 
-> **Sobre os dados das imagens:** todas as empresas e números mostrados (Northwind Analytics, Solace Renewables, Meridian Foods) são **fictícios**, gerados para o corpus de avaliação. As respostas das capturas vêm do **provedor mock** (marcado como "Mock provider" na interface), porque esta instalação não tinha chave de LLM. Embeddings, busca e reranking são modelos reais rodando localmente.
+[Ver o vídeo completo](docs/demo/finsight-demo.mp4) · [Instalar](#-instalação) · [Como usar](#-como-usar-passo-a-passo) · [Documentação](docs/README.md) · [English](README.en.md)
 
-## O problema
+<img src="docs/assets/demo.gif" alt="Demonstração: uma pergunta sendo respondida com citações" width="820">
 
-Analistas passam horas procurando números e justificativas em PDFs longos. Um chatbot genérico responde rápido, mas inventa números e não diz de onde tirou. Em finanças, resposta sem fonte não serve: alguém precisa abrir a página e conferir.
+</div>
 
-O FinSight resolve com **RAG (Retrieval-Augmented Generation)**: antes de qualquer resposta, ele busca os trechos relevantes nos documentos da organização, entrega só esses trechos ao modelo com regras estritas, e o **backend** confere cada citação e cada número antes de mostrar a resposta.
+> **Sobre os dados das imagens.** Todas as empresas e números (Northwind Analytics, Solace Renewables, Meridian Foods) são **fictícios**, criados para o corpus de avaliação. As respostas das capturas vêm do **provedor simulado**, marcado como "Provedor simulado" na tela, porque a instalação usada não tinha chave de IA. Embeddings, busca e reordenação são modelos reais rodando localmente. Para respostas geradas por IA de verdade, veja [Conectar uma IA](#-conectar-uma-ia).
 
-## Funcionalidades
+## Índice
+
+- [O problema](#-o-problema)
+- [Como funciona](#-como-funciona)
+- [Funcionalidades](#-funcionalidades)
+- [Como usar, passo a passo](#-como-usar-passo-a-passo)
+- [Instalação](#-instalação)
+- [Conectar uma IA](#-conectar-uma-ia)
+- [Arquitetura](#-arquitetura)
+- [Resultados medidos](#-resultados-medidos)
+- [Estrutura do repositório](#-estrutura-do-repositório)
+- [Testes](#-testes)
+- [Segurança](#-segurança)
+- [Documentação](#-documentação)
+- [Estado do projeto e próximos passos](#-estado-do-projeto-e-próximos-passos)
+
+## 🎯 O problema
+
+Analistas passam horas procurando números e justificativas em PDFs longos. Um chatbot genérico responde rápido, mas **inventa números e não diz de onde tirou**. Em finanças, resposta sem fonte não serve: alguém precisa abrir a página e conferir.
+
+O FinSight resolve isso com quatro regras:
+
+1. **Só responde com o que está nos seus documentos.** A resposta nasce de trechos recuperados, não da memória do modelo.
+2. **Toda frase aponta para a fonte.** As etiquetas laranja (`S1`, `S2`…) abrem a página e o trecho; o PDF original abre com a passagem destacada.
+3. **O backend confere, não o modelo.** Marcadores inventados são removidos e todo número é procurado no texto da fonte citada.
+4. **Sem evidência, sem resposta.** Se os documentos não cobrem a pergunta, o sistema diz isso.
+
+## 🧭 Como funciona
+
+```mermaid
+flowchart LR
+    A["1. Você envia<br/>PDF, Word ou texto"] --> B["2. O FinSight lê, divide<br/>em trechos e indexa"]
+    B --> C["3. Você pergunta<br/>em linguagem natural"]
+    C --> D["4. Busca os trechos certos<br/>e escreve citando-os"]
+    D --> E["5. O backend confere<br/>citações e números"]
+```
+
+| Etapa | O que acontece | Detalhes |
+|---|---|---|
+| **Ingestão** | Extrai texto com página, detecta títulos e tabelas, faz OCR se preciso, infere empresa, ano, trimestre e moeda | [document-ingestion.md](docs/document-ingestion.md) |
+| **Indexação** | Divide em trechos por seção (com a tabela inteira num trecho só), gera vetores com um modelo local e grava no PostgreSQL | [embeddings-explained.md](docs/embeddings-explained.md) |
+| **Busca** | Busca por significado (vetorial) **e** por palavras (texto completo), combinadas por Reciprocal Rank Fusion | [hybrid-search.md](docs/hybrid-search.md) |
+| **Reordenação** | Um modelo lê pergunta e trecho juntos e reordena; trechos fracos são descartados | [reranking.md](docs/reranking.md) |
+| **Resposta** | O modelo recebe fontes numeradas e regras estritas; o texto chega aos poucos na tela | [answer-generation.md](docs/answer-generation.md) |
+| **Conferência** | O backend remove citações inventadas e confere cada número na fonte | [answer-generation.md](docs/answer-generation.md) |
+
+## ✨ Funcionalidades
 
 | Área | O que faz |
 |---|---|
-| Ingestão | PDF, DOCX e TXT; validação por assinatura binária; preservação de página; títulos por tipografia; tabelas em Markdown com legenda; OCR (Tesseract); metadados inferidos (empresa, tipo, ano, trimestre, moeda); processamento assíncrono com Celery, idempotente e com retry |
-| Chunking | 4 estratégias (fixa, com sobreposição, por título, semântica) + tabelas isoladas + hierarquia pai/filho, configuráveis e testadas |
-| Embeddings | FastEmbed local (padrão, sem chave), OpenAI, Voyage e mock; um vetor por modelo com índice HNSW parcial por modelo |
-| Busca | Híbrida (pgvector + full-text do PostgreSQL) com Reciprocal Rank Fusion, expansão com sinônimos financeiros, filtros de período, empresa e documento, **isolamento por organização dentro do SQL**, cache invalidado por versão do corpus |
-| Reranking | Cross-encoder local (padrão), heurístico determinístico e Cohere; fallback sempre registrado |
-| Resposta | Streaming (SSE), citações `[S#]` **validadas pelo backend**, checagem dos números contra a fonte, status de ancoragem, abstenção quando falta evidência, histórico que nunca vira evidência |
-| Dados financeiros | Receita, lucro, EBITDA, dívida, fluxo de caixa e outros extraídos de tabelas e frases, normalizados com `Decimal`, com página, período, moeda, escala e confiança; comparações calculadas em Python |
-| Avaliação | Recall@K, Precision@K, MRR, nDCG, faithfulness, correção de citações, relevância, abstenção; 27 perguntas (5 sem resposta); 6 configurações comparadas |
-| Interface | React 19 + TypeScript + Tailwind + shadcn/ui; visão geral com checklist de início, biblioteca, workspace de pesquisa, visualizador de PDF com o trecho citado destacado, comparação, avaliação e configurações; **tour guiado em português, inglês e espanhol**; **várias organizações** (um workspace por empresa ou cliente); tema claro e escuro; layout para celular |
-| Provedores de IA | Anthropic Claude, OpenAI, **Google Gemini**, Ollama local e qualquer serviço compatível com OpenAI (DeepSeek, Groq, OpenRouter, Mistral…), com nome de modelo livre; as chaves ficam só no servidor e a tela de Configurações mostra o que falta configurar |
-| Segurança | Argon2id, JWT curto + refresh rotativo com detecção de reuso, papéis por organização, rate limit, auditoria, defesa contra prompt injection nos documentos, chaves só no servidor |
+| **Documentos** | PDF, DOCX e TXT; validação pela assinatura do arquivo; processamento em segundo plano, com nova tentativa em caso de falha; detecta duplicados |
+| **Pesquisa** | Respostas em streaming com citações clicáveis, painel de evidências, escopo por documento, histórico que **nunca** vira evidência |
+| **PDF com destaque** | Abre o original na página citada com o trecho marcado |
+| **Dados financeiros** | Receita, lucro, EBITDA, dívida, fluxo de caixa e mais, extraídos de tabelas e frases, com página, período, moeda e escala; marcados como "conferidos na fonte" ou "não verificados" |
+| **Comparação** | Relatórios lado a lado com variação calculada **em código** (nunca pela IA); recusa comparar moedas diferentes |
+| **Organizações** | Um workspace por empresa ou cliente, totalmente separados; papéis de dono, admin, analista e leitor |
+| **Tour guiado** | Passo a passo na primeira visita, em português, inglês e espanhol, destacando os elementos reais da tela |
+| **IA à sua escolha** | Anthropic Claude, OpenAI, Google Gemini, Ollama local e qualquer serviço compatível com OpenAI, com nome de modelo livre |
+| **Avaliação** | Recall@K, MRR, nDCG, fidelidade e correção das citações, com 27 perguntas (5 sem resposta) e 6 configurações comparadas |
+| **Interface** | Tema claro e escuro, português, inglês e espanhol, funciona no celular |
 
-## Capturas da aplicação real
+## 📖 Como usar, passo a passo
 
-| | |
+### 1. Entre e conheça o espaço
+
+Crie sua conta (a organização é **opcional**: se deixar em branco, o FinSight cria um workspace pessoal). Na primeira visita o **tour guiado** abre sozinho, no idioma do seu navegador; dá para reabrir pelo botão `?` no topo ou por "Tour guiado" no menu lateral.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/16-guided-tour-welcome.png" alt="Tour guiado, boas-vindas"><br><sub><b>Tour guiado</b> na primeira visita</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/19-getting-started-checklist.png" alt="Checklist Comece em três passos"><br><sub><b>Comece em três passos</b>: o guia mostra o progresso e pode ser dispensado no X</sub></td>
+</tr>
+</table>
+
+### 2. Envie um relatório
+
+Em **Documentos → Enviar relatório**, escolha um PDF, DOCX ou TXT (até 50 MB). Os campos são opcionais: o FinSight detecta empresa, tipo, ano e período sozinho, e o que você preencher sempre vale mais. A situação muda de *Na fila* para *Processando* e *Indexado*.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/03-document-upload.png" alt="Envio de documento"><br><sub>Envio com metadados opcionais</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/02-document-library.png" alt="Biblioteca de documentos"><br><sub>Biblioteca com filtros e situação de cada arquivo</sub></td>
+</tr>
+</table>
+
+### 3. Pergunte
+
+Abra **Pesquisa** e escreva como falaria com um colega: *"Quais foram os principais motivos da queda de receita em 2024?"*. Use o seletor de escopo para limitar a documentos específicos.
+
+![Pergunta e resposta com citações](docs/assets/screenshots/06-question-and-answer.png)
+
+### 4. Confira a fonte
+
+Clique numa etiqueta laranja (`S1`) para ver a página e o trecho no painel **Evidência**. Quer ver o contexto? **Abrir página** leva ao PDF original com a passagem destacada. A **trilha da busca** mostra a posição de cada candidato na busca vetorial, na busca por texto e na reordenação.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/09-pdf-viewer-cited-excerpt.png" alt="PDF com o trecho citado destacado"><br><sub>PDF com o trecho citado em destaque</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/07-citation-and-retrieval-trace.png" alt="Trilha da busca"><br><sub>Trilha da busca: por que este trecho foi escolhido</sub></td>
+</tr>
+</table>
+
+### 5. Veja o que os documentos não cobrem
+
+Pergunte algo que não está lá (*"Qual foi a receita da Northwind em 2019?"*). A resposta é um aviso claro, com o selo **Não está nos documentos**, em vez de um número inventado.
+
+![Pergunta sem resposta nos documentos](docs/assets/screenshots/08-unanswerable-question.png)
+
+### 6. Compare relatórios
+
+Em **Comparar**, marque dois ou mais relatórios. Os valores vêm das tabelas, a variação é calculada em código e cada célula leva à sua página de origem. Números não conferidos aparecem marcados.
+
+![Comparação financeira](docs/assets/screenshots/10-financial-comparison.png)
+
+### 7. Organize por empresa e escolha a IA
+
+O seletor no topo do menu lateral troca de organização e cria novas. Em **Configurações** você escolhe o modelo de linguagem, os embeddings e os parâmetros da busca.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/18-organization-menu.png" alt="Menu de organizações"><br><sub>Uma organização por empresa ou cliente</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/20-settings-providers.png" alt="Provedores de IA"><br><sub>Provedores de IA: Gemini, Claude, GPT, Ollama e mais</sub></td>
+</tr>
+</table>
+
+### Mais telas
+
+<table>
+<tr>
+<td width="33%"><img src="docs/assets/screenshots/13-research-dark.png" alt="Tema escuro"><br><sub>Tema escuro</sub></td>
+<td width="33%"><img src="docs/assets/screenshots/21-overview-portuguese.png" alt="Interface em português"><br><sub>Interface em português</sub></td>
+<td width="33%"><img src="docs/assets/screenshots/11-evaluation-dashboard.png" alt="Painel de avaliação"><br><sub>Painel de avaliação</sub></td>
+</tr>
+</table>
+
+## 🚀 Instalação
+
+### Opção A: Docker (recomendada)
+
+Requisitos: Docker Desktop (ou Docker Engine com Compose v2).
+
+```bash
+git clone https://github.com/gabrielbaumgratz/FinSight-AI.git
+cd FinSight-AI
+cp .env.example .env
+```
+
+Gere um segredo e cole em `FINSIGHT_JWT_SECRET` no `.env`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Sem chave de IA, ainda dá para testar tudo: defina `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` no `.env`.
+
+```bash
+docker compose up --build
+```
+
+| Serviço | Endereço |
 |---|---|
-| ![Visão geral](docs/assets/screenshots/01-dashboard.png) **Visão geral** | ![Biblioteca](docs/assets/screenshots/02-document-library.png) **Biblioteca de documentos** |
-| ![Upload](docs/assets/screenshots/03-document-upload.png) **Upload com metadados opcionais** | ![Processando](docs/assets/screenshots/04-document-processing.png) **Processamento assíncrono** |
-| ![Tour guiado](docs/assets/screenshots/17-guided-tour-spotlight.png) **Tour guiado (português, inglês e espanhol)** | ![Organizações](docs/assets/screenshots/18-organization-menu.png) **Várias organizações, uma por empresa ou cliente** |
-| ![Citação e trace](docs/assets/screenshots/07-citation-and-retrieval-trace.png) **Citação e trilha de busca (ranks vetorial, textual, RRF e rerank)** | ![Sem resposta](docs/assets/screenshots/08-unanswerable-question.png) **Pergunta sem resposta nos documentos** |
-| ![PDF](docs/assets/screenshots/09-pdf-viewer-cited-excerpt.png) **PDF com o trecho citado destacado** | ![Comparação](docs/assets/screenshots/10-financial-comparison.png) **Comparação calculada em Python** |
-| ![Avaliação](docs/assets/screenshots/11-evaluation-dashboard.png) **Painel de avaliação** | ![Tema escuro](docs/assets/screenshots/13-research-dark.png) **Tema escuro** |
+| Aplicação | http://localhost:8080 |
+| API e documentação interativa | http://localhost:8000/api/v1/docs |
+| Jaeger (opcional) | `docker compose --profile observability up` → http://localhost:16686 |
 
-Mais: [login](docs/assets/screenshots/00-sign-in.png), [workspace vazio](docs/assets/screenshots/05-research-workspace.png), [configurações](docs/assets/screenshots/12-settings.png), [celular](docs/assets/screenshots/14-mobile-overview.png). As capturas são geradas por `frontend/scripts/screenshots.mjs` contra a aplicação rodando.
+> O `docker compose` e o workflow de CI estão escritos mas **ainda não foram executados** pelo autor (a máquina de desenvolvimento não tinha Docker). Se algo falhar, abra uma issue.
 
-## Arquitetura
+### Opção B: sem Docker (Windows, macOS ou Linux)
+
+Requisitos: **Python 3.12** com [uv](https://docs.astral.sh/uv/) e **Node 22+**. O PostgreSQL com pgvector vem embutido (pacote `pgserver`), então não precisa instalar banco nem Redis.
+
+```bash
+# 1) Backend: API + worker de processamento
+cd backend
+uv sync
+uv run python scripts/run_local.py --worker     # API em http://localhost:8000
+
+# 2) Frontend, em outro terminal
+cd frontend
+npm install
+npm run dev                                      # http://localhost:5173
+
+# 3) Dados de demonstração (opcional), com a API rodando
+cd backend
+uv run python scripts/seed_demo.py
+```
+
+O `seed_demo.py` cria o usuário `demo@example.com` / `Demo-research-2026` (**só para uso local**) e envia 7 relatórios fictícios. Se preferir, crie sua própria conta na tela de cadastro.
+
+<details>
+<summary><b>Problemas comuns</b></summary>
+
+- **A API demora a subir na primeira vez, ou depois de fechar o computador sem desligar.** O PostgreSQL embutido faz uma recuperação que pode levar mais de um minuto. Espere o endereço `http://localhost:8000/readyz` responder `ok` antes de entrar.
+- **"Bad Gateway" no login.** É a API ainda iniciando; espere o `readyz` e tente de novo.
+- **Primeira pergunta lenta.** Os modelos locais (embeddings e reordenação) são baixados e carregados no primeiro uso.
+- **OCR de PDFs escaneados.** Precisa do [Tesseract](https://github.com/tesseract-ocr/tesseract) instalado; a imagem Docker do worker já traz.
+- **Porta ocupada.** Mude a porta da API com `run_local.py --port 8001` (e o proxy em `frontend/vite.config.ts`).
+
+</details>
+
+## 🔌 Conectar uma IA
+
+As respostas precisam de um modelo de linguagem. **As chaves ficam só no servidor** (arquivo `.env`) e nunca chegam ao navegador; a tela **Configurações** mostra o que está conectado e qual variável falta.
+
+| Provedor | Variáveis no `.env` | Observação |
+|---|---|---|
+| Anthropic Claude | `FINSIGHT_ANTHROPIC_API_KEY` | Modelo padrão `claude-opus-5-5` |
+| OpenAI | `FINSIGHT_OPENAI_API_KEY` | |
+| Google Gemini | `FINSIGHT_GEMINI_API_KEY` | `gemini-2.5-pro`, `gemini-2.5-flash` ou outro nome digitado |
+| Ollama (local, sem chave) | `FINSIGHT_OLLAMA_BASE_URL` | Ex.: `http://localhost:11434` |
+| Qualquer API compatível com OpenAI | `FINSIGHT_CUSTOM_LLM_BASE_URL` e `FINSIGHT_CUSTOM_LLM_API_KEY` | DeepSeek, Groq, OpenRouter, Mistral, vLLM… |
+| Simulado (`mock`) | nenhuma | **Não é IA.** Copia frases das fontes; serve para testar sem chave. Aparece rotulado na tela |
+
+Depois de editar o `.env`, reinicie a API e escolha o provedor em **Configurações → Modelo de linguagem**. Se um provedor real falhar, a interface mostra o erro: o sistema nunca troca em silêncio por respostas simuladas.
+
+## 🏗 Arquitetura
 
 ```mermaid
 flowchart LR
     UI["React SPA"] -- "JSON + SSE" --> API["FastAPI"]
-    API --> RAG["Motor de RAG<br/>busca híbrida · rerank · contexto · geração · validação"]
+    API --> RAG["Motor de RAG<br/>busca híbrida · reordenação · contexto · geração · validação"]
     API -- "enfileira" --> Q[("Redis")]
-    Q --> W["Worker Celery<br/>extração · chunking · embeddings · métricas"]
-    RAG --> PG[("PostgreSQL + pgvector<br/>+ full-text")]
+    Q --> W["Worker Celery<br/>extração · trechos · embeddings · métricas"]
+    RAG --> PG[("PostgreSQL + pgvector<br/>+ texto completo")]
     W --> PG
-    RAG --> LLM["LLM<br/>Anthropic · OpenAI · Ollama · mock"]
-    RAG --> EMB["Embeddings / reranker<br/>locais (FastEmbed)"]
+    RAG --> LLM["IA<br/>Claude · GPT · Gemini · Ollama · compatível OpenAI"]
+    RAG --> EMB["Embeddings e reordenação<br/>locais (FastEmbed)"]
     W --> EMB
 ```
 
-Diagramas detalhados (ingestão, embeddings, busca híbrida, reranking e contexto, geração, banco, processamento assíncrono) em [docs/README.md](docs/README.md#índice-de-diagramas). Decisões importantes em [docs/decisions](docs/decisions/README.md).
+**Decisões que valem destacar** ([todas as 10 em docs/decisions](docs/decisions/README.md)):
 
-### Como uma pergunta é respondida
+- **Um banco só para tudo.** Vetores, texto completo e metadados ficam no PostgreSQL, então o filtro de organização está **dentro** da mesma consulta da busca.
+- **Vários modelos de embedding lado a lado**, cada vetor marcado com o modelo que o gerou, com um índice HNSW por modelo. Trocar de modelo nunca mistura vetores.
+- **Histórico não é evidência.** Ele só reescreve a pergunta de acompanhamento; respostas antigas nunca viram fonte.
+- **Contas em código, não em IA.** Valores financeiros e variações são calculados com `Decimal` em Python.
+- **Chaves só no servidor.**
 
-1. **Entender a pergunta** — reescreve abreviações (opex, capex), expande com sinônimos financeiros, extrai períodos ("Q2 2025", "fiscal 2024").
-2. **Buscar** — busca vetorial (HNSW, cosseno) e full-text (`tsvector`) em paralelo, ambas com `organization_id = :org` dentro do SQL. [Mais](docs/hybrid-search.md)
-3. **Fundir** — Reciprocal Rank Fusion: concordância entre as duas buscas sobe o resultado.
-4. **Reordenar** — cross-encoder lê pergunta e trecho juntos; abaixo do limiar, o trecho sai. [Mais](docs/reranking.md)
-5. **Montar o contexto** — dedup, no máximo 2 trechos por página, seção inteira quando vários pedaços dela foram escolhidos, orçamento de tokens, ordem por período. [Mais](docs/context-construction.md)
-6. **Gerar** — o modelo recebe fontes numeradas `<source id="S1">` e regras estritas; o texto chega por streaming.
-7. **Validar** — o backend remove marcadores inventados, confere cada número na fonte citada e define o status: ancorada, parcialmente verificada ou sem evidência. [Mais](docs/answer-generation.md)
+## 📊 Resultados medidos
 
-## Resultados medidos
-
-Avaliação de busca com modelos locais (`bge-small-en-v1.5` + cross-encoder `ms-marco-MiniLM-L-6-v2`), 22 perguntas com resposta:
+Avaliação de busca com modelos locais (`bge-small-en-v1.5` + reordenador `ms-marco-MiniLM-L-6-v2`), 22 perguntas com resposta em 7 relatórios fictícios:
 
 | Configuração | Recall@1 | Recall@3 | MRR | nDCG@5 |
 |---|---|---|---|---|
 | Só vetorial | 0,795 | 0,932 | 0,913 | 0,885 |
-| Só full-text | 0,727 | 0,886 | 0,864 | 0,865 |
+| Só texto completo | 0,727 | 0,886 | 0,864 | 0,865 |
 | Híbrida, ordem da RRF | 0,682 | 0,932 | 0,835 | 0,822 |
-| Híbrida + cross-encoder (padrão) | 0,773 | 0,977 | 0,909 | 0,884 |
+| **Híbrida + reordenador (padrão)** | 0,773 | **0,977** | 0,909 | 0,884 |
 
-O reranker recupera a perda da fusão e tem o melhor Recall@3; neste corpus pequeno empata com a busca vetorial pura. Análise completa, limitações e números de geração em [docs/evaluation.md](docs/evaluation.md).
-
-## Tecnologias
-
-**Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async + sync), Alembic, PostgreSQL + pgvector, Redis, Celery, PyMuPDF, python-docx, Tesseract, FastEmbed (ONNX), SDK da Anthropic, structlog, OpenTelemetry.
-**Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query, React Router, Recharts, react-pdf.
-**Infra:** Docker, Docker Compose, GitHub Actions, Nginx.
-
-## Rodando
+O reordenador recupera o que a fusão sozinha perde e tem o melhor Recall@3; neste corpus pequeno e sintético ele empata com a busca vetorial pura. A avaliação de geração foi feita só com o provedor simulado, então **não mede a qualidade de um modelo de linguagem**. Análise completa, limitações e variação entre execuções em [docs/evaluation.md](docs/evaluation.md). Para rodar:
 
 ```bash
-# com Docker
-cp .env.example .env              # defina FINSIGHT_JWT_SECRET; sem chave de LLM use FINSIGHT_DEFAULT_LLM_PROVIDER=mock
-docker compose up --build         # http://localhost:8080
-
-# sem Docker (Postgres + pgvector embutido)
-cd backend && uv sync && uv run python scripts/run_local.py --worker
-cd frontend && npm install && npm run dev          # http://localhost:5173
-cd backend && uv run python scripts/seed_demo.py   # usuário demo + 7 relatórios fictícios
+cd backend
+uv run python -m app.evaluation.runner --embedding fastembed --llm mock --report-dir ../docs/evaluation/reports
 ```
 
-Passo a passo, variáveis de ambiente e solução de problemas em [docs/getting-started.md](docs/getting-started.md). Documentação da API: `http://localhost:8000/api/v1/docs` (OpenAPI gerado pelo FastAPI) e [docs/api-contracts.md](docs/api-contracts.md).
+## 🗂 Estrutura do repositório
 
-## Testes
+```text
+.
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/          # rotas da API (auth, documentos, pesquisa, comparação, configurações…)
+│   │   ├── ingestion/       # extração (PDF, DOCX, TXT), limpeza, metadados, injeção de instruções
+│   │   ├── chunking/        # estratégias de divisão em trechos e hierarquia pai/filho
+│   │   ├── embeddings/      # provedores de embedding e registro de modelos
+│   │   ├── retrieval/       # busca vetorial e por texto, fusão, consulta
+│   │   ├── reranking/       # reordenadores (cross-encoder local, heurístico, Cohere)
+│   │   ├── generation/      # montagem do contexto, prompts, provedores de IA, validação de citações
+│   │   ├── rag/             # orquestração da pergunta à resposta
+│   │   ├── financial/       # extração e comparação de valores financeiros
+│   │   ├── evaluation/      # corpus sintético, perguntas, métricas, relatórios
+│   │   └── models/ schemas/ services/ workers/ core/ database/
+│   ├── alembic/             # migrações do banco
+│   ├── scripts/             # run_local.py, seed_demo.py
+│   └── tests/               # unitários, API, segurança e RAG ponta a ponta
+├── frontend/                # React + TypeScript + Vite + Tailwind
+│   ├── src/                 # páginas, componentes, i18n, tour guiado
+│   └── scripts/             # capturas de tela e gravação do vídeo
+├── docs/                    # arquitetura, guias, decisões, avaliação, demo
+├── docker-compose.yml
+└── .github/workflows/ci.yml
+```
+
+## ✅ Testes
 
 ```bash
-cd backend && uv run pytest        # 53 testes: unitários, API, segurança, RAG ponta a ponta com Postgres real
-cd frontend && npm run test        # Vitest
+cd backend && uv run pytest                  # 56 testes contra PostgreSQL real
+cd backend && uv run ruff check app tests    # lint
+cd frontend && npm run typecheck && npm run test && npm run build
 ```
 
-Cobrem, entre outros: isolamento entre organizações na busca, rotação e reuso de refresh token, upload inválido e duplicado, falha da fila, injeção de instruções em documentos, citações inventadas, números que não estão na fonte, perguntas sem resposta, estratégias de chunking e métricas de avaliação.
+Os testes do backend cobrem, entre outros: isolamento entre organizações na busca, rotação e reuso de token de sessão, upload inválido ou duplicado, falha da fila de processamento, instruções maliciosas dentro de documentos, citações inventadas, números que não estão na fonte, perguntas sem resposta, estratégias de divisão em trechos, provedores de IA e métricas de avaliação.
 
-## Estado do projeto
+## 🔒 Segurança
 
-Funciona de ponta a ponta localmente: ingestão, busca, respostas citadas (com provedor mock), comparações, avaliação e interface. **Ainda não verificado:** `docker compose` e o workflow de CI (escritos, mas esta máquina não tinha Docker e a pasta ainda não está no GitHub), e respostas de um LLM real (exige `FINSIGHT_ANTHROPIC_API_KEY`, OpenAI ou Ollama).
+- Senhas com Argon2id; sessão com token de acesso curto e renovação rotativa, com detecção de reuso.
+- Papéis por organização; uma organização **nunca** recupera documentos de outra, e isso é imposto na própria consulta de busca.
+- Upload validado pela assinatura do arquivo, com limite de tamanho e proteção contra zip bomb.
+- Texto de documento é tratado como **dado**: trechos que parecem instruções são sinalizados, o prompt delimita as fontes e a resposta passa pelo validador.
+- Limite de requisições, auditoria de ações e logs sem texto de documento nem segredos.
 
-## Próximos passos
+Detalhes e checklist OWASP em [docs/security.md](docs/security.md).
 
-- Avaliar a geração com um LLM real e publicar o relatório.
-- Contexto escrito por LLM (contextual retrieval) comparado ao cabeçalho determinístico.
-- Resumo narrativo nas comparações, restrito à tabela calculada.
-- Corpus de avaliação maior, com relatórios públicos reais (SEC EDGAR).
-- Row-Level Security no PostgreSQL, storage S3, antivírus no upload.
+## 📚 Documentação
+
+| Guia | Assunto |
+|---|---|
+| [Primeiros passos](docs/getting-started.md) | Docker, sem Docker, variáveis, testes |
+| [Fundamentos de RAG](docs/rag-fundamentals.md) | O que é RAG e onde costuma falhar |
+| [Ingestão](docs/document-ingestion.md) · [Embeddings](docs/embeddings-explained.md) · [Busca vetorial](docs/vector-search.md) · [Busca híbrida](docs/hybrid-search.md) | Como os documentos viram busca |
+| [Reordenação](docs/reranking.md) · [Contexto](docs/context-construction.md) · [Resposta](docs/answer-generation.md) | Como a resposta é montada e conferida |
+| [Dados financeiros](docs/financial-data-extraction.md) | Extração, normalização e comparações |
+| [Avaliação](docs/evaluation.md) · [Segurança](docs/security.md) · [Deploy](docs/deployment.md) | Qualidade, proteção e produção |
+| [Arquitetura](docs/architecture.md) · [Banco de dados](docs/database-schema.md) · [API](docs/api-contracts.md) · [Decisões](docs/decisions/README.md) | Visão técnica |
+| [Material de portfólio](docs/portfolio.md) · [Demonstração](docs/demo/) | Textos prontos e roteiro do vídeo |
+
+## 🧪 Estado do projeto e próximos passos
+
+Funciona de ponta a ponta localmente: ingestão, busca, respostas citadas, comparações, avaliação e interface.
+
+**Ainda não verificado:** o `docker compose` e o workflow de CI (escritos, nunca executados) e respostas de um modelo de linguagem real (exige uma chave ou o Ollama). A tradução da interface cobre login, menu, visão geral, documentos, pesquisa, configurações e o tour; Comparar, Avaliação e o detalhe do documento ainda estão em inglês.
+
+**Próximos passos:** avaliar a geração com um modelo real e publicar o relatório; corpus de avaliação maior com relatórios públicos reais (SEC EDGAR); resumo narrativo nas comparações; contexto escrito por IA para melhorar a busca; Row-Level Security no PostgreSQL; armazenamento S3; antivírus no upload.
+
+## 👤 Autor
+
+Feito por **Gabriel Baumgratz** · [github.com/gabrielbaumgratz](https://github.com/gabrielbaumgratz)
+
+**Licença:** ainda não definida; até a escolha de uma, todos os direitos ficam reservados ao autor.

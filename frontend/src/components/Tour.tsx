@@ -107,7 +107,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-labelledby="tour-title">
       {rect ? (
         <div
-          className="pointer-events-none fixed rounded-xl ring-2 ring-saffron transition-all duration-300 motion-reduce:transition-none"
+          className="pointer-events-none fixed rounded-xl ring-2 ring-ember transition-all duration-300 motion-reduce:transition-none"
           style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height, boxShadow: '0 0 0 9999px rgb(5 16 14 / 0.62)' }}
         />
       ) : (
@@ -123,7 +123,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
         <div className="mb-3 flex items-center justify-between">
           <div className="flex gap-1.5" aria-hidden="true">
             {steps.map((_, n) => (
-              <span key={n} className={cn('h-1.5 rounded-full transition-all', n === i ? 'w-5 bg-saffron' : n < i ? 'w-1.5 bg-primary' : 'w-1.5 bg-border')} />
+              <span key={n} className={cn('h-1.5 rounded-full transition-all', n === i ? 'w-5 bg-ember' : n < i ? 'w-1.5 bg-primary' : 'w-1.5 bg-border')} />
             ))}
           </div>
           <span className="num text-xs text-muted-foreground">

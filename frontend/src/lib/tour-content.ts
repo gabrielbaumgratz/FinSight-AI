@@ -82,15 +82,15 @@ const DEFS: Def[] = [
     placement: 'right',
     en: {
       title: 'Research: ask in plain language',
-      body: 'Try “Why did revenue fall in 2024?”. The yellow tags (S1, S2…) in an answer are citations: click one to see the page and the excerpt, or open the original PDF with the passage highlighted.',
+      body: 'Try “Why did revenue fall in 2024?”. The orange tags (S1, S2…) in an answer are citations: click one to see the page and the excerpt, or open the original PDF with the passage highlighted.',
     },
     pt: {
       title: 'Pesquisa: pergunte em linguagem natural',
-      body: 'Experimente “Por que a receita caiu em 2024?”. As etiquetas amarelas (S1, S2…) na resposta são citações: clique em uma para ver a página e o trecho, ou abra o PDF original com a passagem destacada.',
+      body: 'Experimente “Por que a receita caiu em 2024?”. As etiquetas laranja (S1, S2…) na resposta são citações: clique em uma para ver a página e o trecho, ou abra o PDF original com a passagem destacada.',
     },
     es: {
       title: 'Investigación: pregunta en lenguaje natural',
-      body: 'Prueba “¿Por qué cayó el ingreso en 2024?”. Las etiquetas amarillas (S1, S2…) de la respuesta son citas: haz clic en una para ver la página y el fragmento, o abre el PDF original con el pasaje resaltado.',
+      body: 'Prueba “¿Por qué cayó el ingreso en 2024?”. Las etiquetas naranjas (S1, S2…) de la respuesta son citas: haz clic en una para ver la página y el fragmento, o abre el PDF original con el pasaje resaltado.',
     },
   },
   {

@@ -36,12 +36,17 @@ Retail partners have warned that another increase could reduce promotional suppo
   const headers = { Authorization: `Bearer ${token}`, 'X-Organization-ID': DEMO_ORG }
   const convs = await (await fetch(`${BASE}/api/v1/conversations`, { headers })).json()
   for (const c of convs) await fetch(`${BASE}/api/v1/conversations/${c.id}`, { method: 'DELETE', headers })
+  // Remove o memorando de execuções anteriores para refazer as capturas de upload.
+  const docs = await (await fetch(`${BASE}/api/v1/documents?page_size=100`, { headers })).json()
+  for (const d of docs.items ?? docs) {
+    if (d.title === 'Meridian Foods board memo on pricing') await fetch(`${BASE}/api/v1/documents/${d.id}`, { method: 'DELETE', headers })
+  }
 }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 
-async function session(theme, viewport, withTour = false) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme, locale: 'en-US' })
+async function session(theme, viewport, withTour = false, locale = 'en-US') {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme, locale })
   await ctx.addInitScript(([t, org, tour]) => {
     localStorage.setItem('finsight.theme', t)
     localStorage.setItem('finsight.org', org)
@@ -49,10 +54,10 @@ async function session(theme, viewport, withTour = false) {
   }, [theme, DEMO_ORG, !withTour])
   const page = await ctx.newPage()
   await page.goto(BASE)
-  await page.getByLabel('Email').fill(EMAIL)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.getByRole('heading', { name: 'Overview' }).waitFor()
+  await page.locator('#email').fill(EMAIL)
+  await page.locator('#password').fill(PASSWORD)
+  await page.locator('button[type=submit]').click()
+  await page.locator('h1').first().waitFor()
   return { ctx, page }
 }
 
@@ -213,6 +218,32 @@ await ctx.close()
   await tpage.screenshot({ path: path.join(OUT, '18-organization-menu.png') })
   console.log('saved org menu')
   await tctx.close()
+}
+
+// Checklist de início, provedores de IA e interface em português
+{
+  const { ctx: c2, page: p2 } = await session('light', { width: 1440, height: 900 }, true)
+  await p2.getByRole('dialog').waitFor({ timeout: 10000 })
+  await p2.keyboard.press('Escape')
+  await p2.evaluate(() => localStorage.removeItem('finsight.tour.v1')) // o checklist volta a mostrar "ver como funciona"
+  await go(p2, '/documents')
+  await p2.locator('tbody tr').first().waitFor()
+  await go(p2, '/')
+  await p2.getByRole('heading', { name: 'Get started in three steps' }).waitFor()
+  await p2.waitForTimeout(500)
+  await p2.screenshot({ path: path.join(OUT, '19-getting-started-checklist.png') })
+  await go(p2, '/settings')
+  await p2.getByRole('heading', { name: 'Language model' }).waitFor()
+  await p2.getByRole('radio', { name: /Google Gemini/ }).click()
+  await p2.waitForTimeout(500)
+  await p2.screenshot({ path: path.join(OUT, '20-settings-providers.png') })
+  console.log('saved checklist + providers')
+  await c2.close()
+  const { ctx: c3, page: p3 } = await session('light', { width: 1440, height: 900 }, false, 'pt-BR')
+  await p3.waitForTimeout(800)
+  await p3.screenshot({ path: path.join(OUT, '21-overview-portuguese.png') })
+  console.log('saved portuguese')
+  await c3.close()
 }
 
 await browser.close()

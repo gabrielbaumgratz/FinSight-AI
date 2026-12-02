@@ -73,10 +73,10 @@ const T: Record<string, [string, string]> = {
   'New here? Create an account': ['Primeira vez aqui? Crie uma conta', '¿Primera vez? Crea una cuenta'],
   'Already have an account? Sign in': ['Já tem conta? Entre', '¿Ya tienes cuenta? Entra'],
   'Example of a finished answer': ['Exemplo de resposta pronta', 'Ejemplo de respuesta terminada'],
-  'Every answer shows where it came from. The yellow S1 tag is a citation: it opens the exact page and excerpt of your document.':
+  'Every answer shows where it came from. The orange S1 tag is a citation: it opens the exact page and excerpt of your document.':
     [
-      'Toda resposta mostra de onde veio. A etiqueta amarela S1 é uma citação: ela abre a página e o trecho exato do seu documento.',
-      'Cada respuesta muestra de dónde viene. La etiqueta amarilla S1 es una cita: abre la página y el fragmento exacto de tu documento.',
+      'Toda resposta mostra de onde veio. A etiqueta laranja S1 é uma citação: ela abre a página e o trecho exato do seu documento.',
+      'Cada respuesta muestra de dónde viene. La etiqueta naranja S1 es una cita: abre la página y el fragmento exacto de tu documento.',
     ],
   'Example from the synthetic evaluation corpus (fictional company).': [
     'Exemplo do corpus sintético de avaliação (empresa fictícia).',
@@ -122,6 +122,8 @@ const T: Record<string, [string, string]> = {
   'See how it works': ['Veja como funciona', 'Mira cómo funciona'],
   'A one-minute tour of every screen.': ['Um tour de um minuto por todas as telas.', 'Un tour de un minuto por todas las pantallas.'],
   Start: ['Começar', 'Empezar'],
+  '{done} of {total} done': ['{done} de {total} concluídos', '{done} de {total} completados'],
+  'Hide this guide': ['Ocultar este guia', 'Ocultar esta guía'],
   // Documentos
   'Search title or company': ['Buscar por título ou empresa', 'Buscar por título o empresa'],
   'Search documents': ['Buscar documentos', 'Buscar documentos'],

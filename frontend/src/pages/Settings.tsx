@@ -117,7 +117,7 @@ export function Settings() {
             </div>
 
             {llm && !llm.configured && !llm.is_mock && (
-              <div className="mt-4 rounded-lg border border-saffron/50 bg-cite/50 p-4 text-sm" role="note">
+              <div className="mt-4 rounded-lg border border-ember/50 bg-cite/50 p-4 text-sm" role="note">
                 <p className="mb-2 text-cite-foreground">{t('To connect it, add these to the server settings (.env) and restart the API:')}</p>
                 <pre className="overflow-x-auto rounded-md bg-background p-3 font-mono text-[13px] leading-6 text-foreground">
                   {llm.env_vars.map((v) => `${v}=...`).join('\n')}

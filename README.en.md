@@ -1,118 +1,355 @@
+<div align="center">
+
 # FinSight AI
 
-**Evidence-grounded research over financial documents.** Upload annual reports, quarterly filings and earnings decks; ask questions in plain English; get answers where every claim links back to the document, page and excerpt it came from — or an explicit "the documents do not contain sufficient evidence".
+**Ask your financial reports. Get answers that show the page they came from.**
 
-[Versão em português](README.md) · [Documentation (Portuguese)](docs/README.md) · [Demo video](docs/demo/finsight-demo.mp4)
+A financial document research platform built on **RAG** (Retrieval-Augmented Generation): every answer cites the document, page and exact excerpt, and the backend checks citations and numbers before showing anything. When the documents don't cover the question, it says so instead of guessing.
 
-![Research workspace with validated citations](docs/assets/screenshots/06-question-and-answer.png)
+![Python](https://img.shields.io/badge/Python-3.12-2e8b57?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-17603a?style=flat-square&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-123d2b?style=flat-square&logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-17603a?style=flat-square&logo=postgresql&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-56%20backend%20%2B%205%20frontend-f07b24?style=flat-square)
+![Languages](https://img.shields.io/badge/UI-PT%20%C2%B7%20EN%20%C2%B7%20ES-f07b24?style=flat-square)
 
-> **About the data in the screenshots:** every company and figure shown (Northwind Analytics, Solace Renewables, Meridian Foods) is **fictional**, generated for the evaluation corpus. Answers in the screenshots come from the **mock provider** (labelled "Mock provider" in the UI) because this installation had no LLM API key. Embeddings, search and reranking are real models running locally.
+[Full video](docs/demo/finsight-demo.mp4) · [Install](#-installation) · [How to use](#-how-to-use-step-by-step) · [Docs](docs/README.md) · [Português](README.md)
 
-## The problem
+<img src="docs/assets/demo.gif" alt="Demo: a question answered with citations" width="820">
 
-Analysts spend hours digging figures and explanations out of long PDFs. A generic chatbot answers quickly, but invents numbers and never says where they came from. In finance an answer without a source is useless: someone has to open the page and check.
+</div>
 
-FinSight is built around **retrieval-augmented generation (RAG)**: before any answer, it retrieves the relevant passages from the organization's own documents, gives only those passages to the model under strict rules, and the **backend** verifies every citation and every figure before the answer is shown.
+> **About the data in the images.** All companies and figures (Northwind Analytics, Solace Renewables, Meridian Foods) are **fictional**, made for the evaluation corpus. The answers in the screenshots come from the **mock provider**, labeled on screen, because the installation used had no AI key. Embeddings, search and reranking are real models running locally. For real AI-generated answers, see [Connect an AI](#-connect-an-ai).
 
-## Features
+## Contents
+
+- [The problem](#-the-problem)
+- [How it works](#-how-it-works)
+- [Features](#-features)
+- [How to use, step by step](#-how-to-use-step-by-step)
+- [Installation](#-installation)
+- [Connect an AI](#-connect-an-ai)
+- [Architecture](#-architecture)
+- [Measured results](#-measured-results)
+- [Repository layout](#-repository-layout)
+- [Tests](#-tests)
+- [Security](#-security)
+- [Documentation](#-documentation)
+- [Status and next steps](#-status-and-next-steps)
+
+## 🎯 The problem
+
+Analysts spend hours hunting for numbers and rationale in long PDFs. A generic chatbot answers fast, but **makes up figures and doesn't say where they came from**. In finance, an unsourced answer is useless: someone has to open the page and check.
+
+FinSight follows four rules:
+
+1. **It only answers from your documents.** Answers are built from retrieved passages, not the model's memory.
+2. **Every sentence points to its source.** Orange tags (`S1`, `S2`…) open the page and excerpt; the original PDF opens with the passage highlighted.
+3. **The backend checks, not the model.** Invented markers are removed and every number is looked up in the cited source text.
+4. **No evidence, no answer.** If the documents don't cover the question, the system says so.
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    A["1. You upload<br/>PDF, Word or text"] --> B["2. FinSight reads, splits<br/>into passages and indexes"]
+    B --> C["3. You ask<br/>in plain language"]
+    C --> D["4. It finds the right passages<br/>and writes citing them"]
+    D --> E["5. The backend checks<br/>citations and numbers"]
+```
+
+| Stage | What happens | Details |
+|---|---|---|
+| **Ingestion** | Extracts text with pages, detects headings and tables, runs OCR if needed, infers company, year, quarter and currency | [document-ingestion.md](docs/document-ingestion.md) |
+| **Indexing** | Splits by section (a whole table stays in one passage), creates vectors with a local model and stores them in PostgreSQL | [embeddings-explained.md](docs/embeddings-explained.md) |
+| **Search** | Search by meaning (vector) **and** by words (full text), merged with Reciprocal Rank Fusion | [hybrid-search.md](docs/hybrid-search.md) |
+| **Reranking** | A model reads question and passage together and reorders; weak passages are dropped | [reranking.md](docs/reranking.md) |
+| **Answer** | The model gets numbered sources and strict rules; text streams to the screen | [answer-generation.md](docs/answer-generation.md) |
+| **Verification** | The backend removes invented citations and checks each number against the source | [answer-generation.md](docs/answer-generation.md) |
+
+## ✨ Features
 
 | Area | What it does |
 |---|---|
-| Ingestion | PDF, DOCX, TXT; validation by file signature; page preservation; typographic heading detection; tables as Markdown with captions; OCR (Tesseract); inferred metadata (company, type, year, quarter, currency); asynchronous, idempotent Celery processing with retries |
-| Chunking | Four strategies (fixed, overlapping, heading-aware, semantic) + isolated tables + parent/child hierarchy, configurable and tested |
-| Embeddings | Local FastEmbed (default, no key), OpenAI, Voyage and a mock; one vector per model with a partial HNSW index per model |
-| Retrieval | Hybrid (pgvector + PostgreSQL full-text) with Reciprocal Rank Fusion, financial synonym expansion, period/company/document filters, **organization isolation inside the SQL**, cache invalidated by corpus version |
-| Reranking | Local cross-encoder (default), deterministic heuristic, Cohere; every fallback is recorded |
-| Answers | SSE streaming, `[S#]` citations **validated by the backend**, figure check against the source, grounding status, abstention when evidence is missing, chat history never used as evidence |
-| Financial data | Revenue, income, EBITDA, debt, cash flow and more, extracted from tables and sentences, normalised with `Decimal`, with page, period, currency, scale and confidence; comparisons computed in Python |
-| Evaluation | Recall@K, Precision@K, MRR, nDCG, faithfulness, citation correctness, relevance, abstention; 27 questions (5 unanswerable); six configurations compared |
-| UI | React 19 + TypeScript + Tailwind + shadcn/ui: overview with a getting-started checklist, library, research workspace, PDF viewer highlighting the cited excerpt, comparison, evaluation, settings; **guided tour in English, Portuguese and Spanish**; **multiple organizations** (one workspace per company or client); light and dark themes; phone layout |
-| AI providers | Anthropic Claude, OpenAI, **Google Gemini**, local Ollama and any OpenAI-compatible service (DeepSeek, Groq, OpenRouter, Mistral…), with a free-text model name; keys stay on the server and Settings shows what is missing |
-| Security | Argon2id, short JWT + rotating refresh token with reuse detection, per-organization roles, rate limiting, audit log, prompt-injection defences for document content, keys server-side only |
+| **Documents** | PDF, DOCX and TXT; validated by file signature; background processing with retries; duplicate detection |
+| **Research** | Streaming answers with clickable citations, evidence panel, per-document scope, history that **never** becomes evidence |
+| **Highlighted PDF** | Opens the original at the cited page with the excerpt marked |
+| **Financial data** | Revenue, income, EBITDA, debt, cash flow and more, extracted from tables and sentences, with page, period, currency and scale; marked "verified in source" or "unverified" |
+| **Comparison** | Reports side by side with variation computed **in code** (never by the AI); refuses to compare different currencies |
+| **Organizations** | One workspace per company or client, fully separated; owner, admin, analyst and viewer roles |
+| **Guided tour** | First-visit walkthrough in English, Portuguese and Spanish, highlighting real UI elements |
+| **Your choice of AI** | Anthropic Claude, OpenAI, Google Gemini, local Ollama and any OpenAI-compatible service, with free-form model names |
+| **Evaluation** | Recall@K, MRR, nDCG, faithfulness and citation correctness, with 27 questions (5 unanswerable) and 6 configurations compared |
+| **Interface** | Light and dark themes, English, Portuguese and Spanish, works on mobile |
 
-## Screenshots of the running application
+## 📖 How to use, step by step
 
-| | |
+### 1. Sign in and get oriented
+
+Create your account (the organization is **optional**: leave it blank and FinSight creates a personal workspace). On the first visit the **guided tour** opens by itself, in your browser's language; reopen it with the `?` button in the top bar.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/16-guided-tour-welcome.png" alt="Guided tour, welcome"><br><sub><b>Guided tour</b> on the first visit</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/19-getting-started-checklist.png" alt="Get started in three steps checklist"><br><sub><b>Get started in three steps</b>: shows progress and can be dismissed with the X</sub></td>
+</tr>
+</table>
+
+### 2. Upload a report
+
+Under **Documents → Upload report**, pick a PDF, DOCX or TXT (up to 50 MB). The fields are optional: FinSight detects company, type, year and period on its own, and what you fill in always wins. Status moves from *Queued* to *Processing* to *Indexed*.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/03-document-upload.png" alt="Document upload"><br><sub>Upload with optional metadata</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/02-document-library.png" alt="Document library"><br><sub>Library with filters and per-file status</sub></td>
+</tr>
+</table>
+
+### 3. Ask
+
+Open **Research** and write as you would to a colleague: *"What were the main reasons for the revenue decline in 2024?"*. Use the scope selector to limit it to specific documents.
+
+![Question and answer with citations](docs/assets/screenshots/06-question-and-answer.png)
+
+### 4. Check the source
+
+Click an orange tag (`S1`) to see the page and excerpt in the **Evidence** panel. Want context? **Open page** takes you to the original PDF with the passage highlighted. The **retrieval trace** shows each candidate's rank in vector search, full-text search and reranking.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/09-pdf-viewer-cited-excerpt.png" alt="PDF with the cited excerpt highlighted"><br><sub>PDF with the cited excerpt highlighted</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/07-citation-and-retrieval-trace.png" alt="Retrieval trace"><br><sub>Retrieval trace: why this passage was chosen</sub></td>
+</tr>
+</table>
+
+### 5. See what the documents don't cover
+
+Ask something that isn't there (*"What was Northwind's revenue in 2019?"*). The answer is a clear notice instead of an invented number.
+
+![Unanswerable question](docs/assets/screenshots/08-unanswerable-question.png)
+
+### 6. Compare reports
+
+Under **Compare**, select two or more reports. Values come from the tables, variation is computed in code and every cell links to its source page. Unverified numbers are flagged.
+
+![Financial comparison](docs/assets/screenshots/10-financial-comparison.png)
+
+### 7. Organize by company and pick the AI
+
+The switcher at the top of the sidebar changes organization and creates new ones. Under **Settings** you choose the language model, embeddings and search parameters.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/18-organization-menu.png" alt="Organization menu"><br><sub>One organization per company or client</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/20-settings-providers.png" alt="AI providers"><br><sub>AI providers: Gemini, Claude, GPT, Ollama and more</sub></td>
+</tr>
+</table>
+
+### More screens
+
+<table>
+<tr>
+<td width="33%"><img src="docs/assets/screenshots/13-research-dark.png" alt="Dark theme"><br><sub>Dark theme</sub></td>
+<td width="33%"><img src="docs/assets/screenshots/21-overview-portuguese.png" alt="Interface in Portuguese"><br><sub>Interface in Portuguese</sub></td>
+<td width="33%"><img src="docs/assets/screenshots/11-evaluation-dashboard.png" alt="Evaluation dashboard"><br><sub>Evaluation dashboard</sub></td>
+</tr>
+</table>
+
+## 🚀 Installation
+
+### Option A: Docker (recommended)
+
+Requires Docker Desktop (or Docker Engine with Compose v2).
+
+```bash
+git clone https://github.com/gabrielbaumgratz/FinSight-AI.git
+cd FinSight-AI
+cp .env.example .env
+```
+
+Generate a secret and paste it into `FINSIGHT_JWT_SECRET` in `.env`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+With no AI key you can still try everything: set `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` in `.env`.
+
+```bash
+docker compose up --build
+```
+
+| Service | Address |
 |---|---|
-| ![Overview](docs/assets/screenshots/01-dashboard.png) **Overview** | ![Library](docs/assets/screenshots/02-document-library.png) **Document library** |
-| ![Upload](docs/assets/screenshots/03-document-upload.png) **Upload with optional metadata** | ![Processing](docs/assets/screenshots/04-document-processing.png) **Asynchronous processing** |
-| ![Guided tour](docs/assets/screenshots/17-guided-tour-spotlight.png) **Guided tour (English, Portuguese, Spanish)** | ![Organizations](docs/assets/screenshots/18-organization-menu.png) **Multiple organizations, one per company or client** |
-| ![Citation and trace](docs/assets/screenshots/07-citation-and-retrieval-trace.png) **Citation and retrieval trace (vector, text, RRF and rerank ranks)** | ![Unanswerable](docs/assets/screenshots/08-unanswerable-question.png) **Question not covered by the documents** |
-| ![PDF](docs/assets/screenshots/09-pdf-viewer-cited-excerpt.png) **PDF with the cited excerpt highlighted** | ![Compare](docs/assets/screenshots/10-financial-comparison.png) **Comparison computed in Python** |
-| ![Evaluation](docs/assets/screenshots/11-evaluation-dashboard.png) **Evaluation dashboard** | ![Dark](docs/assets/screenshots/13-research-dark.png) **Dark theme** |
+| App | http://localhost:8080 |
+| API and interactive docs | http://localhost:8000/api/v1/docs |
+| Jaeger (optional) | `docker compose --profile observability up` → http://localhost:16686 |
 
-Screenshots are produced by `frontend/scripts/screenshots.mjs` against the running app.
+> `docker compose` and the CI workflow are written but **have not been run yet** by the author (the development machine had no Docker). If something fails, please open an issue.
 
-## Architecture
+### Option B: without Docker (Windows, macOS or Linux)
+
+Requires **Python 3.12** with [uv](https://docs.astral.sh/uv/) and **Node 22+**. PostgreSQL with pgvector is embedded (the `pgserver` package), so there is no database or Redis to install.
+
+```bash
+# 1) Backend: API + processing worker
+cd backend
+uv sync
+uv run python scripts/run_local.py --worker     # API at http://localhost:8000
+
+# 2) Frontend, in another terminal
+cd frontend
+npm install
+npm run dev                                      # http://localhost:5173
+
+# 3) Demo data (optional), with the API running
+cd backend
+uv run python scripts/seed_demo.py
+```
+
+`seed_demo.py` creates the user `demo@example.com` / `Demo-research-2026` (**local use only**) and uploads 7 fictional reports. Or just create your own account on the sign-up screen.
+
+<details>
+<summary><b>Common problems</b></summary>
+
+- **The API is slow to start the first time, or after an unclean shutdown.** Embedded PostgreSQL runs a recovery that can take over a minute. Wait for `http://localhost:8000/readyz` to answer `ok` before signing in.
+- **"Bad Gateway" on sign-in.** The API is still starting; wait for `readyz` and retry.
+- **First question is slow.** The local models (embeddings and reranker) are downloaded and loaded on first use.
+- **OCR for scanned PDFs.** Needs [Tesseract](https://github.com/tesseract-ocr/tesseract) installed; the worker's Docker image already includes it.
+- **Port in use.** Change the API port with `run_local.py --port 8001` (and the proxy in `frontend/vite.config.ts`).
+
+</details>
+
+## 🔌 Connect an AI
+
+Answers need a language model. **Keys stay on the server only** (`.env` file) and never reach the browser; the **Settings** page shows what is connected and which variable is missing.
+
+| Provider | Variables in `.env` | Note |
+|---|---|---|
+| Anthropic Claude | `FINSIGHT_ANTHROPIC_API_KEY` | Default model `claude-opus-5-5` |
+| OpenAI | `FINSIGHT_OPENAI_API_KEY` | |
+| Google Gemini | `FINSIGHT_GEMINI_API_KEY` | `gemini-2.5-pro`, `gemini-2.5-flash` or any typed name |
+| Ollama (local, no key) | `FINSIGHT_OLLAMA_BASE_URL` | E.g. `http://localhost:11434` |
+| Any OpenAI-compatible API | `FINSIGHT_CUSTOM_LLM_BASE_URL` and `FINSIGHT_CUSTOM_LLM_API_KEY` | DeepSeek, Groq, OpenRouter, Mistral, vLLM… |
+| Mock (`mock`) | none | **Not AI.** Copies sentences from the sources; for testing without a key. Labeled on screen |
+
+After editing `.env`, restart the API and pick the provider under **Settings → Language model**. If a real provider fails, the UI shows the error: the system never silently falls back to mock answers.
+
+## 🏗 Architecture
 
 ```mermaid
 flowchart LR
     UI["React SPA"] -- "JSON + SSE" --> API["FastAPI"]
     API --> RAG["RAG engine<br/>hybrid search · rerank · context · generation · validation"]
-    API -- "enqueue" --> Q[("Redis")]
+    API -- "enqueues" --> Q[("Redis")]
     Q --> W["Celery worker<br/>extraction · chunking · embeddings · metrics"]
     RAG --> PG[("PostgreSQL + pgvector<br/>+ full-text")]
     W --> PG
-    RAG --> LLM["LLM<br/>Anthropic · OpenAI · Ollama · mock"]
-    RAG --> EMB["Embeddings / reranker<br/>local (FastEmbed)"]
+    RAG --> LLM["AI<br/>Claude · GPT · Gemini · Ollama · OpenAI-compatible"]
+    RAG --> EMB["Embeddings and reranking<br/>local (FastEmbed)"]
     W --> EMB
 ```
 
-### How a question is answered
+**Decisions worth highlighting** ([all in docs/decisions](docs/decisions/README.md)):
 
-1. **Understand** — expand abbreviations (opex, capex), add financial synonyms, parse periods ("Q2 2025", "fiscal 2024").
-2. **Retrieve** — vector search (HNSW, cosine) and full-text search (`tsvector`), both with `organization_id = :org` inside the SQL.
-3. **Fuse** — Reciprocal Rank Fusion: agreement between the two searches lifts a result.
-4. **Rerank** — a cross-encoder reads question and passage together; passages below the threshold are dropped.
-5. **Build context** — deduplication, at most two passages per page, whole section when several of its pieces were picked, token budget, period order.
-6. **Generate** — numbered `<source id="S1">` blocks and strict rules; tokens stream to the UI.
-7. **Validate** — the backend strips invented markers, checks each figure against the cited source and sets the grounding status.
+- **One database for everything.** Vectors, full text and metadata live in PostgreSQL, so the organization filter is **inside** the same query as the search.
+- **Several embedding models side by side**, each vector tagged with the model that made it, with one HNSW index per model. Switching models never mixes vectors.
+- **History is not evidence.** It only rewrites follow-up questions; old answers never become sources.
+- **Math in code, not in AI.** Financial values and variations are computed with `Decimal` in Python.
+- **Keys on the server only.**
 
-## Measured results
+## 📊 Measured results
 
-Retrieval evaluation with local models (`bge-small-en-v1.5` + `ms-marco-MiniLM-L-6-v2` cross-encoder), 22 answerable questions:
+Retrieval evaluation with local models (`bge-small-en-v1.5` + `ms-marco-MiniLM-L-6-v2` reranker), 22 answerable questions over 7 fictional reports:
 
 | Configuration | Recall@1 | Recall@3 | MRR | nDCG@5 |
 |---|---|---|---|---|
 | Vector only | 0.795 | 0.932 | 0.913 | 0.885 |
 | Full-text only | 0.727 | 0.886 | 0.864 | 0.865 |
 | Hybrid, RRF order | 0.682 | 0.932 | 0.835 | 0.822 |
-| Hybrid + cross-encoder (default) | 0.773 | 0.977 | 0.909 | 0.884 |
+| **Hybrid + reranker (default)** | 0.773 | **0.977** | 0.909 | 0.884 |
 
-The reranker recovers what fusion alone loses and gives the best Recall@3; on this small synthetic corpus it ties with vector-only search on MRR. Full analysis, run-to-run variation and generation numbers (mock provider) in [docs/evaluation.md](docs/evaluation.md).
-
-## Tech stack
-
-**Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL + pgvector, Redis, Celery, PyMuPDF, python-docx, Tesseract, FastEmbed (ONNX), Anthropic SDK, structlog, OpenTelemetry.
-**Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query, React Router, Recharts, react-pdf.
-**Infra:** Docker, Docker Compose, GitHub Actions, Nginx.
-
-## Running it
+The reranker recovers what fusion alone loses and has the best Recall@3; on this small synthetic corpus it ties with pure vector search. Generation was evaluated with the mock provider only, so it **does not measure a language model's quality**. Full analysis, limitations and run-to-run variance in [docs/evaluation.md](docs/evaluation.md). To run it:
 
 ```bash
-# with Docker
-cp .env.example .env              # set FINSIGHT_JWT_SECRET; without an LLM key use FINSIGHT_DEFAULT_LLM_PROVIDER=mock
-docker compose up --build         # http://localhost:8080
-
-# without Docker (embedded Postgres + pgvector)
-cd backend && uv sync && uv run python scripts/run_local.py --worker
-cd frontend && npm install && npm run dev          # http://localhost:5173
-cd backend && uv run python scripts/seed_demo.py   # demo user + 7 fictional reports
+cd backend
+uv run python -m app.evaluation.runner --embedding fastembed --llm mock --report-dir ../docs/evaluation/reports
 ```
 
-API docs: `http://localhost:8000/api/v1/docs` (OpenAPI generated by FastAPI).
+## 🗂 Repository layout
 
-## Tests
+```text
+.
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/          # API routes (auth, documents, research, comparison, settings…)
+│   │   ├── ingestion/       # extraction (PDF, DOCX, TXT), cleaning, metadata, injection checks
+│   │   ├── chunking/        # chunking strategies and parent/child hierarchy
+│   │   ├── embeddings/      # embedding providers and model registry
+│   │   ├── retrieval/       # vector and full-text search, fusion, query
+│   │   ├── reranking/       # rerankers (local cross-encoder, heuristic, Cohere)
+│   │   ├── generation/      # context building, prompts, AI providers, citation validation
+│   │   ├── rag/             # orchestration from question to answer
+│   │   ├── financial/       # financial value extraction and comparison
+│   │   ├── evaluation/      # synthetic corpus, questions, metrics, reports
+│   │   └── models/ schemas/ services/ workers/ core/ database/
+│   ├── alembic/             # database migrations
+│   ├── scripts/             # run_local.py, seed_demo.py
+│   └── tests/               # unit, API, security and end-to-end RAG
+├── frontend/                # React + TypeScript + Vite + Tailwind
+│   ├── src/                 # pages, components, i18n, guided tour
+│   └── scripts/             # screenshots and video recording
+├── docs/                    # architecture, guides, decisions, evaluation, demo
+├── docker-compose.yml
+└── .github/workflows/ci.yml
+```
+
+## ✅ Tests
 
 ```bash
-cd backend && uv run pytest        # 53 tests: unit, API, security, end-to-end RAG on a real PostgreSQL
-cd frontend && npm run test        # Vitest
+cd backend && uv run pytest                  # 56 tests against a real PostgreSQL
+cd backend && uv run ruff check app tests    # lint
+cd frontend && npm run typecheck && npm run test && npm run build
 ```
 
-## Status
+Backend tests cover, among others: isolation between organizations in search, session token rotation and reuse, invalid or duplicate uploads, processing-queue failure, malicious instructions inside documents, invented citations, numbers missing from the source, unanswerable questions, chunking strategies, AI providers and evaluation metrics.
 
-Works end to end locally: ingestion, retrieval, cited answers (mock provider), comparisons, evaluation and UI. **Not yet verified:** `docker compose` and the CI workflow (written, but the development machine had no Docker and the folder is not on GitHub yet), and answers from a real LLM (needs `FINSIGHT_ANTHROPIC_API_KEY`, OpenAI or Ollama).
+## 🔒 Security
 
-## Next steps
+- Passwords with Argon2id; sessions with a short-lived access token and rotating refresh, with reuse detection.
+- Per-organization roles; one organization **never** retrieves another's documents, enforced in the search query itself.
+- Uploads validated by file signature, with size limits and zip-bomb protection.
+- Document text is treated as **data**: instruction-like passages are flagged, the prompt delimits sources and the answer goes through the validator.
+- Rate limiting, action auditing, and logs with no document text or secrets.
 
-Evaluate generation with a real LLM; LLM-written contextual headers; narrative summaries for comparisons; a larger evaluation corpus with public filings (SEC EDGAR); PostgreSQL row-level security; S3 storage; antivirus scanning on upload.
+Details and the OWASP checklist in [docs/security.md](docs/security.md).
+
+## 📚 Documentation
+
+The technical docs are written in Portuguese.
+
+| Guide | Topic |
+|---|---|
+| [Getting started](docs/getting-started.md) | Docker, without Docker, variables, tests |
+| [RAG fundamentals](docs/rag-fundamentals.md) | What RAG is and where it usually fails |
+| [Ingestion](docs/document-ingestion.md) · [Embeddings](docs/embeddings-explained.md) · [Vector search](docs/vector-search.md) · [Hybrid search](docs/hybrid-search.md) | How documents become searchable |
+| [Reranking](docs/reranking.md) · [Context](docs/context-construction.md) · [Answers](docs/answer-generation.md) | How the answer is built and checked |
+| [Financial data](docs/financial-data-extraction.md) | Extraction, normalization and comparisons |
+| [Evaluation](docs/evaluation.md) · [Security](docs/security.md) · [Deployment](docs/deployment.md) | Quality, protection and production |
+| [Architecture](docs/architecture.md) · [Database](docs/database-schema.md) · [API](docs/api-contracts.md) · [Decisions](docs/decisions/README.md) | Technical overview |
+| [Portfolio material](docs/portfolio.md) · [Demo](docs/demo/) | Ready-made text and video script |
+
+## 🧪 Status and next steps
+
+Works end to end locally: ingestion, search, cited answers, comparisons, evaluation and UI.
+
+**Not yet verified:** `docker compose` and the CI workflow (written, never run) and answers from a real language model (needs a key or Ollama). UI translation covers sign-in, menu, overview, documents, research, settings and the tour; Compare, Evaluation and document detail are still English only.
+
+**Next steps:** evaluate generation with a real model and publish the report; a larger evaluation corpus with real public filings (SEC EDGAR); narrative summaries in comparisons; AI-written context to improve retrieval; PostgreSQL Row-Level Security; S3 storage; antivirus on upload.
+
+## 👤 Author
+
+Made by **Gabriel Baumgratz** · [github.com/gabrielbaumgratz](https://github.com/gabrielbaumgratz)
+
+**License:** not yet chosen; until one is, all rights are reserved by the author.

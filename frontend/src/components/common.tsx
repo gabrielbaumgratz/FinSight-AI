@@ -7,7 +7,7 @@ import type { GroundingStatus, ProcessingStatus, VerificationStatus } from '@/li
 export function Mark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={cn('size-6', className)} aria-hidden="true">
-      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="var(--saffron)" />
+      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="var(--ember)" />
       <path d="M8 7.5h8M8 12h5M8 7.5v9" stroke="var(--frame-ink)" strokeWidth="2.2" strokeLinecap="round" />
       <circle cx="16.5" cy="16.5" r="1.9" fill="var(--frame-ink)" />
     </svg>

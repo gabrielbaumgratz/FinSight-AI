@@ -46,7 +46,7 @@ function AnswerBody({ content, citations, onCite, active }: { content: string; c
                 className={cn(
                   'mx-0.5 inline-flex h-5 items-center rounded px-1 align-[1px] text-xs font-medium',
                   flagged.has(marker) ? 'bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]' : 'bg-cite text-cite-foreground',
-                  active === marker && 'ring-2 ring-saffron',
+                  active === marker && 'ring-2 ring-ember',
                 )}
               >
                 {marker}

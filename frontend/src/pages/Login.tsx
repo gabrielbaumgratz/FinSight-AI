@@ -105,7 +105,7 @@ export function Login() {
         <div className="max-w-lg">
           <h2 className="text-base font-semibold">{t('Example of a finished answer')}</h2>
           <p className="mt-1 mb-5 text-sm text-frame-muted">
-            {t('Every answer shows where it came from. The yellow S1 tag is a citation: it opens the exact page and excerpt of your document.')}
+            {t('Every answer shows where it came from. The orange S1 tag is a citation: it opens the exact page and excerpt of your document.')}
           </p>
           <figure className="rounded-xl bg-background p-6 text-foreground shadow-lg">
             <p className="text-sm text-muted-foreground">Why did revenue decline in 2024?</p>
