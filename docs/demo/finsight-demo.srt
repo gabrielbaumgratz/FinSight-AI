@@ -1,0 +1,115 @@
+1
+00:00:00,200 --> 00:00:05,900
+FinSight AI is a research platform for financial documents. Every answer it gives
+
+2
+00:00:06,200 --> 00:00:11,900
+points to the page it came from.
+
+3
+00:00:12,200 --> 00:00:18,567
+Analysts spend hours searching annual and quarterly reports. A generic chatbot
+
+4
+00:00:18,867 --> 00:00:25,233
+answers fast, but invents numbers and never says where they came from. In finance,
+
+5
+00:00:25,533 --> 00:00:31,900
+an answer without a source is useless.
+
+6
+00:00:32,200 --> 00:00:40,617
+This workspace holds reports from three fictional companies. Each one was parsed,
+
+7
+00:00:40,917 --> 00:00:49,334
+split into chunks, embedded with a local model and indexed in PostgreSQL with
+
+8
+00:00:49,634 --> 00:00:58,051
+pgvector.
+
+9
+00:00:58,351 --> 00:01:06,104
+Uploading returns immediately. A Celery worker extracts the text, keeps page
+
+10
+00:01:06,404 --> 00:01:14,157
+numbers, detects headings and tables, infers company and period, and indexes the
+
+11
+00:01:14,457 --> 00:01:22,210
+document.
+
+12
+00:01:22,510 --> 00:01:41,942
+A question: why did Northwind revenue fall in 2024? Vector and full-text search run
+
+13
+00:01:42,242 --> 00:02:01,674
+together, are fused with reciprocal rank fusion, and a local cross-encoder reranks
+
+14
+00:02:01,974 --> 00:02:21,406
+the candidates.
+
+15
+00:02:21,706 --> 00:02:29,477
+Each claim carries a source marker. The backend checks that every marker exists and
+
+16
+00:02:29,777 --> 00:02:37,548
+every number appears in the cited source. These answers come from the mock provider,
+
+17
+00:02:37,848 --> 00:02:45,619
+and the interface says so.
+
+18
+00:02:45,919 --> 00:03:15,451
+One click opens the original PDF on the cited page, with the excerpt highlighted.
+
+19
+00:03:15,751 --> 00:03:27,249
+The retrieval trace shows vector rank, text rank, fused score and rerank score for
+
+20
+00:03:27,549 --> 00:03:39,047
+each candidate.
+
+21
+00:03:39,347 --> 00:04:04,775
+When the documents do not cover a question, like revenue in 2019, FinSight says so
+
+22
+00:04:05,075 --> 00:04:30,503
+instead of guessing.
+
+23
+00:04:30,803 --> 00:04:44,876
+Comparisons use figures extracted from tables and computed in Python with decimals.
+
+24
+00:04:45,176 --> 00:04:59,248
+Every value links to its page; no language model is involved.
+
+25
+00:04:59,548 --> 00:05:11,749
+Quality is measured: recall, MRR and nDCG for six retrieval setups, plus
+
+26
+00:05:12,049 --> 00:05:24,249
+faithfulness, citation correctness and abstention on unanswerable questions.
+
+27
+00:05:24,549 --> 00:05:35,249
+Under the hood: FastAPI, Celery, PostgreSQL with pgvector, local embedding and
+
+28
+00:05:35,549 --> 00:05:46,249
+reranking models, and a provider layer for Anthropic, OpenAI or a local model.
+
+29
+00:05:46,549 --> 00:05:54,249
+FinSight AI. Answers you can check.

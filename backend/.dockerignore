@@ -1,0 +1,11 @@
+.venv
+.pgdata
+.model_cache
+.test_storage
+storage
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.env

@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: finsight
+          POSTGRES_PASSWORD: finsight
+          POSTGRES_DB: finsight_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finsight" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      FINSIGHT_TEST_DATABASE_URL: postgresql+psycopg://finsight:finsight@localhost:5432/finsight_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Lint
+        run: |
+          uv run ruff check app tests scripts
+          uv run ruff format --check app tests
+      - name: Tests (unit + integration + API + security)
+        run: uv run pytest -q
+      - name: Migrations are in sync with models
+        env:
+          FINSIGHT_DATABASE_URL_SYNC: postgresql+psycopg://finsight:finsight@localhost:5432/finsight_test
+        run: uv run alembic upgrade head && uv run alembic check
+      - name: Cache local ML models
+        uses: actions/cache@v4
+        with:
+          path: backend/.model_cache
+          key: fastembed-bge-small-msmarco-v1
+      - name: Retrieval evaluation (local models, mock generator)
+        env:
+          FINSIGHT_DATABASE_URL_SYNC: postgresql+psycopg://finsight:finsight@localhost:5432/finsight_test
+          FINSIGHT_DATABASE_URL: postgresql+asyncpg://finsight:finsight@localhost:5432/finsight_test
+          FINSIGHT_REDIS_URL: ""
+        run: uv run python -m app.evaluation.runner --embedding fastembed --llm mock --report-dir eval-report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-report
+          path: backend/eval-report
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target api -t finsight-api ./backend
+      - run: docker build --target worker -t finsight-worker ./backend
+      - run: docker build -t finsight-frontend ./frontend

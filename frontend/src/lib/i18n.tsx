@@ -1,0 +1,330 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+
+// i18n mínimo: o texto em inglês é a chave; cada entrada traz [português, espanhol].
+export type Lang = 'en' | 'pt' | 'es'
+export const LANGS: { value: Lang; label: string; full: string }[] = [
+  { value: 'en', label: 'EN', full: 'English' },
+  { value: 'pt', label: 'PT', full: 'Português' },
+  { value: 'es', label: 'ES', full: 'Español' },
+]
+const KEY = 'finsight.lang'
+
+const T: Record<string, [string, string]> = {
+  // Shell e navegação
+  Overview: ['Visão geral', 'Resumen'],
+  Documents: ['Documentos', 'Documentos'],
+  Research: ['Pesquisa', 'Investigación'],
+  Compare: ['Comparar', 'Comparar'],
+  Evaluation: ['Avaliação', 'Evaluación'],
+  Settings: ['Configurações', 'Configuración'],
+  Main: ['Principal', 'Principal'],
+  Organization: ['Organização', 'Organización'],
+  Organizations: ['Organizações', 'Organizaciones'],
+  'New organization': ['Nova organização', 'Nueva organización'],
+  'Create organization': ['Criar organização', 'Crear organización'],
+  'Organization name': ['Nome da organização', 'Nombre de la organización'],
+  'Each organization is a separate workspace, for example one per company or client. Documents are never shared between them.':
+    [
+      'Cada organização é um workspace separado, por exemplo um por empresa ou cliente. Os documentos nunca são compartilhados entre elas.',
+      'Cada organización es un espacio de trabajo separado, por ejemplo uno por empresa o cliente. Los documentos nunca se comparten entre ellas.',
+    ],
+  'e.g. Acme Capital research': ['ex.: Research da Acme Capital', 'p. ej.: Research de Acme Capital'],
+  'Creating…': ['Criando…', 'Creando…'],
+  'Sign out': ['Sair', 'Cerrar sesión'],
+  Theme: ['Tema', 'Tema'],
+  Light: ['Claro', 'Claro'],
+  Dark: ['Escuro', 'Oscuro'],
+  System: ['Sistema', 'Sistema'],
+  'Switch to light theme': ['Mudar para o tema claro', 'Cambiar al tema claro'],
+  'Switch to dark theme': ['Mudar para o tema escuro', 'Cambiar al tema oscuro'],
+  Language: ['Idioma', 'Idioma'],
+  'Open menu': ['Abrir menu', 'Abrir menú'],
+  'Close menu': ['Fechar menu', 'Cerrar menú'],
+  Menu: ['Menu', 'Menú'],
+  'Account menu': ['Menu da conta', 'Menú de la cuenta'],
+  'Guided tour': ['Tour guiado', 'Tour guiado'],
+  'Take the guided tour': ['Fazer o tour guiado', 'Hacer el tour guiado'],
+  Close: ['Fechar', 'Cerrar'],
+  Cancel: ['Cancelar', 'Cancelar'],
+  Done: ['Pronto', 'Listo'],
+  // Login
+  'Sign in to your research workspace': ['Entre no seu workspace de pesquisa', 'Entra a tu espacio de investigación'],
+  'Create your workspace': ['Crie seu workspace', 'Crea tu espacio de trabajo'],
+  'Answers from your own financial reports, each linked to the page it came from.': [
+    'Respostas dos seus próprios relatórios financeiros, cada uma ligada à página de onde veio.',
+    'Respuestas de tus propios informes financieros, cada una vinculada a la página de donde salió.',
+  ],
+  'Full name': ['Nome completo', 'Nombre completo'],
+  '(optional)': ['(opcional)', '(opcional)'],
+  'e.g. Equity research team': ['ex.: Time de research', 'p. ej.: Equipo de research'],
+  'Optional. Leave it empty and we create a personal workspace for you. You can invite others later.': [
+    'Opcional. Se deixar em branco, criamos um workspace pessoal para você. Dá para convidar outras pessoas depois.',
+    'Opcional. Si lo dejas vacío, creamos un espacio personal para ti. Puedes invitar a otras personas después.',
+  ],
+  Email: ['E-mail', 'Correo electrónico'],
+  Password: ['Senha', 'Contraseña'],
+  'At least 10 characters, mixing letters with digits or symbols.': [
+    'Pelo menos 10 caracteres, misturando letras com números ou símbolos.',
+    'Al menos 10 caracteres, combinando letras con números o símbolos.',
+  ],
+  'Please wait…': ['Aguarde…', 'Espera…'],
+  'Sign in': ['Entrar', 'Entrar'],
+  'Create account': ['Criar conta', 'Crear cuenta'],
+  'New here? Create an account': ['Primeira vez aqui? Crie uma conta', '¿Primera vez? Crea una cuenta'],
+  'Already have an account? Sign in': ['Já tem conta? Entre', '¿Ya tienes cuenta? Entra'],
+  'Example of a finished answer': ['Exemplo de resposta pronta', 'Ejemplo de respuesta terminada'],
+  'Every answer shows where it came from. The yellow S1 tag is a citation: it opens the exact page and excerpt of your document.':
+    [
+      'Toda resposta mostra de onde veio. A etiqueta amarela S1 é uma citação: ela abre a página e o trecho exato do seu documento.',
+      'Cada respuesta muestra de dónde viene. La etiqueta amarilla S1 es una cita: abre la página y el fragmento exacto de tu documento.',
+    ],
+  'Example from the synthetic evaluation corpus (fictional company).': [
+    'Exemplo do corpus sintético de avaliação (empresa fictícia).',
+    'Ejemplo del corpus sintético de evaluación (empresa ficticia).',
+  ],
+  'Could not sign in': ['Não foi possível entrar', 'No se pudo entrar'],
+  // Overview
+  'Upload report': ['Enviar relatório', 'Subir informe'],
+  'Ask a question': ['Fazer uma pergunta', 'Hacer una pregunta'],
+  'Being indexed': ['Em indexação', 'En indexación'],
+  Indexed: ['Indexado', 'Indexado'],
+  Failed: ['Falhou', 'Falló'],
+  'Recent documents': ['Documentos recentes', 'Documentos recientes'],
+  'View all': ['Ver todos', 'Ver todos'],
+  Document: ['Documento', 'Documento'],
+  Company: ['Empresa', 'Empresa'],
+  Year: ['Ano', 'Año'],
+  Status: ['Situação', 'Estado'],
+  'Recent research': ['Pesquisas recentes', 'Investigaciones recientes'],
+  'Open workspace': ['Abrir workspace', 'Abrir espacio'],
+  'No questions asked yet.': ['Nenhuma pergunta feita ainda.', 'Aún no se ha hecho ninguna pregunta.'],
+  Activity: ['Atividade', 'Actividad'],
+  'Nothing has happened in this workspace yet.': ['Nada aconteceu neste workspace ainda.', 'Aún no ha pasado nada en este espacio.'],
+  'Reports you upload appear here with their indexing status.': [
+    'Os relatórios enviados aparecem aqui com a situação da indexação.',
+    'Los informes que subas aparecerán aquí con su estado de indexación.',
+  ],
+  'No documents yet. Upload an annual or quarterly report to start.': [
+    'Nenhum documento ainda. Envie um relatório anual ou trimestral para começar.',
+    'Aún no hay documentos. Sube un informe anual o trimestral para empezar.',
+  ],
+  'Get started in three steps': ['Comece em três passos', 'Empieza en tres pasos'],
+  'Upload a report': ['Envie um relatório', 'Sube un informe'],
+  'Any annual or quarterly report works (PDF, Word or text).': [
+    'Qualquer relatório anual ou trimestral serve (PDF, Word ou texto).',
+    'Sirve cualquier informe anual o trimestral (PDF, Word o texto).',
+  ],
+  'Ask your first question': ['Faça sua primeira pergunta', 'Haz tu primera pregunta'],
+  'Try: Why did revenue change this year?': [
+    'Experimente: Por que a receita mudou neste ano?',
+    'Prueba: ¿Por qué cambió el ingreso este año?',
+  ],
+  'See how it works': ['Veja como funciona', 'Mira cómo funciona'],
+  'A one-minute tour of every screen.': ['Um tour de um minuto por todas as telas.', 'Un tour de un minuto por todas las pantallas.'],
+  Start: ['Começar', 'Empezar'],
+  // Documentos
+  'Search title or company': ['Buscar por título ou empresa', 'Buscar por título o empresa'],
+  'Search documents': ['Buscar documentos', 'Buscar documentos'],
+  'All companies': ['Todas as empresas', 'Todas las empresas'],
+  'All types': ['Todos os tipos', 'Todos los tipos'],
+  'All years': ['Todos os anos', 'Todos los años'],
+  'Any status': ['Qualquer situação', 'Cualquier estado'],
+  Processing: ['Processando', 'Procesando'],
+  Queued: ['Na fila', 'En cola'],
+  Type: ['Tipo', 'Tipo'],
+  Period: ['Período', 'Período'],
+  Pages: ['Páginas', 'Páginas'],
+  Chunks: ['Trechos', 'Fragmentos'],
+  Added: ['Adicionado', 'Añadido'],
+  'Upload a financial report': ['Enviar um relatório financeiro', 'Subir un informe financiero'],
+  'Drop a file here or choose one': ['Solte um arquivo aqui ou escolha um', 'Suelta un archivo aquí o elige uno'],
+  'PDF, DOCX or TXT, up to 50 MB': ['PDF, DOCX ou TXT, até 50 MB', 'PDF, DOCX o TXT, hasta 50 MB'],
+  'Leave fields empty to let FinSight detect them from the document. Values you enter always win.': [
+    'Deixe os campos vazios para o FinSight detectar pelo documento. O que você preencher sempre vale mais.',
+    'Deja los campos vacíos para que FinSight los detecte del documento. Lo que escribas siempre prevalece.',
+  ],
+  Title: ['Título', 'Título'],
+  Detect: ['Detectar', 'Detectar'],
+  'Fiscal year': ['Ano fiscal', 'Año fiscal'],
+  'Upload and index': ['Enviar e indexar', 'Subir e indexar'],
+  'Uploading…': ['Enviando…', 'Subiendo…'],
+  'No documents match these filters.': ['Nenhum documento corresponde a esses filtros.', 'Ningún documento coincide con estos filtros.'],
+  'No reports yet. Annual reports, quarterly filings and earnings decks all work.': [
+    'Nenhum relatório ainda. Relatórios anuais, trimestrais e apresentações de resultados funcionam.',
+    'Aún no hay informes. Sirven informes anuales, trimestrales y presentaciones de resultados.',
+  ],
+  'Choose a PDF, DOCX or TXT file.': ['Escolha um arquivo PDF, DOCX ou TXT.', 'Elige un archivo PDF, DOCX o TXT.'],
+  'This exact file is already in the library.': ['Este mesmo arquivo já está na biblioteca.', 'Este mismo archivo ya está en la biblioteca.'],
+  // Pesquisa
+  Conversations: ['Conversas', 'Conversaciones'],
+  'New question': ['Nova pergunta', 'Nueva pregunta'],
+  'No conversations yet.': ['Nenhuma conversa ainda.', 'Aún no hay conversaciones.'],
+  'Ask your reports': ['Pergunte aos seus relatórios', 'Pregunta a tus informes'],
+  'Every answer cites the page it came from, or says the documents do not cover it.': [
+    'Toda resposta cita a página de onde veio, ou diz que os documentos não cobrem o assunto.',
+    'Cada respuesta cita la página de donde viene, o dice que los documentos no cubren el tema.',
+  ],
+  'Upload and index a report to start asking questions.': [
+    'Envie e indexe um relatório para começar a perguntar.',
+    'Sube e indexa un informe para empezar a preguntar.',
+  ],
+  'Answers cite only documents in scope. Earlier answers are never used as evidence.': [
+    'As respostas citam só os documentos do escopo. Respostas anteriores nunca são usadas como evidência.',
+    'Las respuestas citan solo los documentos del alcance. Las respuestas anteriores nunca se usan como evidencia.',
+  ],
+  'All indexed documents': ['Todos os documentos indexados', 'Todos los documentos indexados'],
+  'Ask about revenue drivers, debt, risks, changes between periods…': [
+    'Pergunte sobre receita, dívida, riscos, mudanças entre períodos…',
+    'Pregunta sobre ingresos, deuda, riesgos, cambios entre períodos…',
+  ],
+  Question: ['Pergunta', 'Pregunta'],
+  'Send question': ['Enviar pergunta', 'Enviar pregunta'],
+  Stop: ['Parar', 'Detener'],
+  Evidence: ['Evidência', 'Evidencia'],
+  'Sources cited by the selected answer appear here, with the page and the exact excerpt.': [
+    'As fontes citadas pela resposta selecionada aparecem aqui, com a página e o trecho exato.',
+    'Las fuentes citadas por la respuesta seleccionada aparecen aquí, con la página y el fragmento exacto.',
+  ],
+  'Open page': ['Abrir página', 'Abrir página'],
+  'Show retrieval trace': ['Ver trilha da busca', 'Ver rastro de la búsqueda'],
+  'Hide retrieval trace': ['Ocultar trilha da busca', 'Ocultar rastro de la búsqueda'],
+  'Mock provider': ['Provedor simulado', 'Proveedor simulado'],
+  'Writing… citations are checked when the answer completes': [
+    'Escrevendo… as citações são conferidas quando a resposta termina',
+    'Escribiendo… las citas se verifican al terminar la respuesta',
+  ],
+  Grounded: ['Ancorada', 'Fundamentada'],
+  'Partly verified': ['Parcialmente verificada', 'Parcialmente verificada'],
+  'Not in documents': ['Não está nos documentos', 'No está en los documentos'],
+  Unverified: ['Não verificada', 'Sin verificar'],
+  'Figure not matched': ['Número não encontrado', 'Cifra no encontrada'],
+  // Atividade
+  'Uploaded a document': ['Enviou um documento', 'Subió un documento'],
+  'Reprocessed a document': ['Reprocessou um documento', 'Reprocesó un documento'],
+  'Deleted a document': ['Excluiu um documento', 'Eliminó un documento'],
+  'Edited document details': ['Editou os dados de um documento', 'Editó los datos de un documento'],
+  'Opened an original file': ['Abriu um arquivo original', 'Abrió un archivo original'],
+  'Uploaded a new version': ['Enviou uma nova versão', 'Subió una nueva versión'],
+  'Reviewed an extracted figure': ['Revisou um número extraído', 'Revisó una cifra extraída'],
+  'Changed AI settings': ['Alterou as configurações de IA', 'Cambió la configuración de IA'],
+  'Added a member': ['Adicionou um membro', 'Añadió un miembro'],
+  'Signed in': ['Entrou na conta', 'Inició sesión'],
+  'Created the workspace': ['Criou o workspace', 'Creó el espacio de trabajo'],
+  'Created an organization': ['Criou uma organização', 'Creó una organización'],
+  // Settings
+  'Changes apply to everyone in this organization.': [
+    'As mudanças valem para todas as pessoas desta organização.',
+    'Los cambios se aplican a todas las personas de esta organización.',
+  ],
+  'Only admins can change AI settings for this organization.': [
+    'Só administradores podem alterar as configurações de IA desta organização.',
+    'Solo los administradores pueden cambiar la configuración de IA de esta organización.',
+  ],
+  'Save changes': ['Salvar alterações', 'Guardar cambios'],
+  'Saving…': ['Salvando…', 'Guardando…'],
+  Saved: ['Salvo', 'Guardado'],
+  'Language model': ['Modelo de linguagem', 'Modelo de lenguaje'],
+  'Writes the answers from the retrieved passages. API keys stay on the server; this page shows which providers are connected.': [
+    'Escreve as respostas a partir dos trechos recuperados. As chaves de API ficam só no servidor; esta página mostra quais provedores estão conectados.',
+    'Redacta las respuestas a partir de los fragmentos recuperados. Las claves de API quedan solo en el servidor; esta página muestra qué proveedores están conectados.',
+  ],
+  Provider: ['Provedor', 'Proveedor'],
+  Model: ['Modelo', 'Modelo'],
+  'Type or pick a model name': ['Digite ou escolha o nome de um modelo', 'Escribe o elige el nombre de un modelo'],
+  Connected: ['Conectado', 'Conectado'],
+  'Not connected': ['Não conectado', 'No conectado'],
+  'To connect it, add these to the server settings (.env) and restart the API:': [
+    'Para conectar, adicione isto nas configurações do servidor (.env) e reinicie a API:',
+    'Para conectarlo, añade esto a la configuración del servidor (.env) y reinicia la API:',
+  ],
+  'Connect another provider': ['Conectar outro provedor', 'Conectar otro proveedor'],
+  'Gemini, Claude, GPT, a local Ollama model, or any OpenAI-compatible service (DeepSeek, Groq, OpenRouter, Mistral…). Pick one to see what it needs.': [
+    'Gemini, Claude, GPT, um modelo local no Ollama ou qualquer serviço compatível com OpenAI (DeepSeek, Groq, OpenRouter, Mistral…). Escolha um para ver o que ele precisa.',
+    'Gemini, Claude, GPT, un modelo local en Ollama o cualquier servicio compatible con OpenAI (DeepSeek, Groq, OpenRouter, Mistral…). Elige uno para ver qué necesita.',
+  ],
+  'Mock: answers are extracted sentences, not generated text': [
+    'Simulado: as respostas são frases extraídas, não texto gerado',
+    'Simulado: las respuestas son frases extraídas, no texto generado',
+  ],
+  'No key on the server: questions will fail until one is set': [
+    'Sem chave no servidor: as perguntas vão falhar até uma ser configurada',
+    'Sin clave en el servidor: las preguntas fallarán hasta configurar una',
+  ],
+  Embeddings: ['Embeddings', 'Embeddings'],
+  'Turns passages and questions into vectors. Each vector records the model that made it, so models are never mixed.': [
+    'Transforma trechos e perguntas em vetores. Cada vetor guarda o modelo que o gerou, então modelos nunca se misturam.',
+    'Convierte fragmentos y preguntas en vectores. Cada vector guarda el modelo que lo generó, así que los modelos nunca se mezclan.',
+  ],
+  'Existing documents keep their current vectors. Reprocess them to search with the new model; until then, search falls back to full-text.': [
+    'Os documentos existentes mantêm os vetores atuais. Reprocesse-os para buscar com o novo modelo; até lá, a busca usa só texto.',
+    'Los documentos existentes conservan sus vectores actuales. Reprocésalos para buscar con el nuevo modelo; hasta entonces, la búsqueda usa solo texto.',
+  ],
+  Retrieval: ['Busca', 'Búsqueda'],
+  'How candidates are found, fused and reranked before the model sees them.': [
+    'Como os candidatos são encontrados, combinados e reordenados antes de o modelo vê-los.',
+    'Cómo se encuentran, combinan y reordenan los candidatos antes de que el modelo los vea.',
+  ],
+  Reranker: ['Reordenação', 'Reordenación'],
+  Fusion: ['Combinação', 'Combinación'],
+  'Sources per answer': ['Fontes por resposta', 'Fuentes por respuesta'],
+  'Vector search': ['Busca vetorial', 'Búsqueda vectorial'],
+  'Full-text search': ['Busca por texto', 'Búsqueda por texto'],
+  'Query expansion with financial synonyms': ['Expansão da pergunta com sinônimos financeiros', 'Expansión de la pregunta con sinónimos financieros'],
+  'Multi-query retrieval (needs a language model)': ['Busca com várias perguntas (precisa de um modelo)', 'Búsqueda con varias preguntas (necesita un modelo)'],
+  'Expand to the surrounding section': ['Expandir para a seção ao redor', 'Expandir a la sección circundante'],
+  Appearance: ['Aparência', 'Apariencia'],
+  'Theme and language are saved in this browser.': ['Tema e idioma ficam salvos neste navegador.', 'El tema y el idioma se guardan en este navegador.'],
+  // Tour
+  Next: ['Próximo', 'Siguiente'],
+  Back: ['Voltar', 'Atrás'],
+  'Skip tour': ['Pular tour', 'Saltar tour'],
+  Finish: ['Concluir', 'Terminar'],
+}
+
+const Ctx = createContext<{
+  lang: Lang
+  setLang: (l: Lang) => void
+  t: (s: string, vars?: Record<string, string | number>) => string
+  /** Escolhe o texto pelo idioma atual: pick(en, pt, es). */
+  pick: (en: string, pt: string, es: string) => string
+}>({ lang: 'en', setLang: () => undefined, t: (s) => s, pick: (en) => en })
+
+function detect(): Lang {
+  try {
+    const saved = localStorage.getItem(KEY)
+    if (saved === 'en' || saved === 'pt' || saved === 'es') return saved
+  } catch {
+    /* sem armazenamento */
+  }
+  const n = navigator.language?.toLowerCase() ?? 'en'
+  return n.startsWith('pt') ? 'pt' : n.startsWith('es') ? 'es' : 'en'
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(detect)
+  useEffect(() => {
+    document.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang
+  }, [lang])
+  const setLang = useCallback((l: Lang) => {
+    setLangState(l)
+    try {
+      localStorage.setItem(KEY, l)
+    } catch {
+      /* vale só para esta visita */
+    }
+  }, [])
+  const t = useCallback(
+    (s: string, vars?: Record<string, string | number>) => {
+      const entry = T[s]
+      let out = lang === 'en' || !entry ? s : entry[lang === 'pt' ? 0 : 1]
+      if (vars) for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, String(v))
+      return out
+    },
+    [lang],
+  )
+  const pick = useCallback((en: string, pt: string, es: string) => (lang === 'pt' ? pt : lang === 'es' ? es : en), [lang])
+  const value = useMemo(() => ({ lang, setLang, t, pick }), [lang, setLang, t, pick])
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export const useI18n = () => useContext(Ctx)

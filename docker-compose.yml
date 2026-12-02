@@ -1,0 +1,79 @@
+name: finsight
+
+x-backend-env: &backend-env
+  FINSIGHT_ENVIRONMENT: ${FINSIGHT_ENVIRONMENT:-development}
+  FINSIGHT_DATABASE_URL: postgresql+asyncpg://finsight:${POSTGRES_PASSWORD:-finsight}@postgres:5432/finsight
+  FINSIGHT_DATABASE_URL_SYNC: postgresql+psycopg://finsight:${POSTGRES_PASSWORD:-finsight}@postgres:5432/finsight
+  FINSIGHT_REDIS_URL: redis://redis:6379/0
+  FINSIGHT_CELERY_BROKER_URL: redis://redis:6379/1
+  FINSIGHT_JWT_SECRET: ${FINSIGHT_JWT_SECRET:?set FINSIGHT_JWT_SECRET in .env}
+  FINSIGHT_CORS_ORIGINS: ${FINSIGHT_CORS_ORIGINS:-http://localhost:8080,http://localhost:5173}
+  FINSIGHT_DEFAULT_LLM_PROVIDER: ${FINSIGHT_DEFAULT_LLM_PROVIDER:-anthropic}
+  FINSIGHT_DEFAULT_EMBEDDING_PROVIDER: ${FINSIGHT_DEFAULT_EMBEDDING_PROVIDER:-fastembed}
+  FINSIGHT_DEFAULT_RERANKER: ${FINSIGHT_DEFAULT_RERANKER:-cross_encoder}
+  FINSIGHT_ANTHROPIC_API_KEY: ${FINSIGHT_ANTHROPIC_API_KEY:-}
+  FINSIGHT_OPENAI_API_KEY: ${FINSIGHT_OPENAI_API_KEY:-}
+  FINSIGHT_GEMINI_API_KEY: ${FINSIGHT_GEMINI_API_KEY:-}
+  FINSIGHT_CUSTOM_LLM_BASE_URL: ${FINSIGHT_CUSTOM_LLM_BASE_URL:-}
+  FINSIGHT_CUSTOM_LLM_API_KEY: ${FINSIGHT_CUSTOM_LLM_API_KEY:-}
+  FINSIGHT_CUSTOM_LLM_LABEL: ${FINSIGHT_CUSTOM_LLM_LABEL:-Custom}
+  FINSIGHT_OLLAMA_BASE_URL: ${FINSIGHT_OLLAMA_BASE_URL:-}
+  FINSIGHT_VOYAGE_API_KEY: ${FINSIGHT_VOYAGE_API_KEY:-}
+  FINSIGHT_COHERE_API_KEY: ${FINSIGHT_COHERE_API_KEY:-}
+  FINSIGHT_OTEL_ENABLED: ${FINSIGHT_OTEL_ENABLED:-false}
+  FINSIGHT_OTEL_EXPORTER_ENDPOINT: http://jaeger:4318
+  FINSIGHT_LOG_JSON: "true"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: finsight
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finsight}
+      POSTGRES_DB: finsight
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finsight"]
+      interval: 5s
+      retries: 10
+    ports: ["127.0.0.1:5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ./backend, target: api }
+    environment: *backend-env
+    volumes: [storage:/data/storage, models:/models]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["127.0.0.1:8000:8000"]
+
+  worker:
+    build: { context: ./backend, target: worker }
+    environment: *backend-env
+    volumes: [storage:/data/storage, models:/models]
+    depends_on:
+      api: { condition: service_healthy }
+
+  frontend:
+    build: { context: ./frontend }
+    depends_on: [api]
+    ports: ["127.0.0.1:8080:80"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: [observability]
+    environment: { COLLECTOR_OTLP_ENABLED: "true" }
+    ports: ["127.0.0.1:16686:16686"]
+
+volumes:
+  pgdata:
+  storage:
+  models:
