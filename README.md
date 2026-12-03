@@ -78,7 +78,7 @@ flowchart LR
 | **Comparação** | Relatórios lado a lado com variação calculada **em código** (nunca pela IA); recusa comparar moedas diferentes |
 | **Organizações** | Um workspace por empresa ou cliente, totalmente separados; papéis de dono, admin, analista e leitor |
 | **Tour guiado** | Passo a passo na primeira visita, em português, inglês e espanhol, destacando os elementos reais da tela |
-| **IA à sua escolha** | Anthropic Claude, OpenAI, Google Gemini, Ollama local e qualquer serviço compatível com OpenAI, com nome de modelo livre |
+| **IA à sua escolha** | Anthropic Claude, OpenAI, Google Gemini, Ollama local e qualquer serviço compatível com OpenAI, com nome de modelo livre; a chave de API é salva cifrada pela própria tela de Configurações |
 | **Avaliação** | Recall@K, MRR, nDCG, fidelidade e correção das citações, com 27 perguntas (5 sem resposta) e 6 configurações comparadas |
 | **Interface** | Tema claro e escuro, português, inglês e espanhol, funciona no celular |
 
@@ -158,39 +158,28 @@ O seletor no topo do menu lateral troca de organização e cria novas. Em **Conf
 
 ## 🚀 Instalação
 
-### Opção A: Docker (recomendada)
+> **Não conhece Docker? Pode ignorar.** Docker é um programa que empacota tudo para rodar igual em qualquer máquina, útil para servidores. Para usar ou testar o FinSight no seu computador você **não precisa dele**: use a Opção A.
 
-Requisitos: Docker Desktop (ou Docker Engine com Compose v2).
+Primeiro baixe o projeto (ou use **Code → Download ZIP** no GitHub e extraia):
 
 ```bash
 git clone https://github.com/gabrielbaumgratz/FinSight-AI.git
 cd FinSight-AI
-cp .env.example .env
 ```
 
-Gere um segredo e cole em `FINSIGHT_JWT_SECRET` no `.env`:
+### Opção A: sem Docker, um comando (Windows)
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+Requisitos: [Python 3.12 com uv](https://docs.astral.sh/uv/) e [Node 22+](https://nodejs.org). O PostgreSQL com pgvector vem embutido, então não precisa instalar banco nem Redis.
+
+```powershell
+.\iniciar.ps1
 ```
 
-Sem chave de IA, ainda dá para testar tudo: defina `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` no `.env`.
+O script cria o `.env` (com um segredo novo), instala as dependências, sobe API, worker e interface e abre o navegador em http://localhost:5173. Na primeira vez demora alguns minutos. A IA começa **simulada**: para usar uma de verdade, cole sua chave em **Configurações** ([veja como](#-conectar-uma-ia)). Aperte Enter na janela do script para encerrar.
 
-```bash
-docker compose up --build
-```
+### Opção B: sem Docker, passo a passo (Windows, macOS ou Linux)
 
-| Serviço | Endereço |
-|---|---|
-| Aplicação | http://localhost:8080 |
-| API e documentação interativa | http://localhost:8000/api/v1/docs |
-| Jaeger (opcional) | `docker compose --profile observability up` → http://localhost:16686 |
-
-> O `docker compose` e o workflow de CI estão escritos mas **ainda não foram executados** pelo autor (a máquina de desenvolvimento não tinha Docker). Se algo falhar, abra uma issue.
-
-### Opção B: sem Docker (Windows, macOS ou Linux)
-
-Requisitos: **Python 3.12** com [uv](https://docs.astral.sh/uv/) e **Node 22+**. O PostgreSQL com pgvector vem embutido (pacote `pgserver`), então não precisa instalar banco nem Redis.
+Faz o mesmo que o script, só que à mão:
 
 ```bash
 # 1) Backend: API + worker de processamento
@@ -221,20 +210,54 @@ O `seed_demo.py` cria o usuário `demo@example.com` / `Demo-research-2026` (**s�
 
 </details>
 
+### Opção C: Docker (opcional, para servidor)
+
+Requisitos: Docker Desktop (ou Docker Engine com Compose v2).
+
+```bash
+cp .env.example .env
+```
+
+Gere um segredo e cole em `FINSIGHT_JWT_SECRET` no `.env`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Sem chave de IA, ainda dá para testar tudo: defina `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` no `.env`.
+
+```bash
+docker compose up --build
+```
+
+| Serviço | Endereço |
+|---|---|
+| Aplicação | http://localhost:8080 |
+| API e documentação interativa | http://localhost:8000/api/v1/docs |
+| Jaeger (opcional) | `docker compose --profile observability up` → http://localhost:16686 |
+
+> O `docker compose` e o workflow de CI estão escritos mas **ainda não foram executados** pelo autor (a máquina de desenvolvimento não tinha Docker). Se algo falhar, abra uma issue.
+
 ## 🔌 Conectar uma IA
 
-As respostas precisam de um modelo de linguagem. **As chaves ficam só no servidor** (arquivo `.env`) e nunca chegam ao navegador; a tela **Configurações** mostra o que está conectado e qual variável falta.
+As respostas precisam de um modelo de linguagem. O jeito mais fácil: **Configurações → Modelo de linguagem**, escolha o provedor, cole a chave e clique em **Salvar**. Não precisa mexer em arquivo nem reiniciar.
 
-| Provedor | Variáveis no `.env` | Observação |
+![Chave de API salva em Configurações](docs/assets/screenshots/22-api-key-settings.png)
+
+- A chave é guardada **cifrada** no servidor e aparece **oculta** (só os 4 últimos caracteres).
+- Para ver a chave inteira, **Mostrar** pede a senha da sua conta; ela volta a ficar oculta sozinha em 30 segundos. Só administradores veem, e cada tentativa fica na auditoria.
+- Pelo `.env` também funciona (útil em servidor): a chave salva na interface tem prioridade.
+
+| Provedor | O que colar em Configurações | Alternativa no `.env` |
 |---|---|---|
-| Anthropic Claude | `FINSIGHT_ANTHROPIC_API_KEY` | Modelo padrão `claude-opus-5-5` |
-| OpenAI | `FINSIGHT_OPENAI_API_KEY` | |
-| Google Gemini | `FINSIGHT_GEMINI_API_KEY` | `gemini-2.5-pro`, `gemini-2.5-flash` ou outro nome digitado |
-| Ollama (local, sem chave) | `FINSIGHT_OLLAMA_BASE_URL` | Ex.: `http://localhost:11434` |
-| Qualquer API compatível com OpenAI | `FINSIGHT_CUSTOM_LLM_BASE_URL` e `FINSIGHT_CUSTOM_LLM_API_KEY` | DeepSeek, Groq, OpenRouter, Mistral, vLLM… |
-| Simulado (`mock`) | nenhuma | **Não é IA.** Copia frases das fontes; serve para testar sem chave. Aparece rotulado na tela |
+| Anthropic Claude | chave de API (modelo padrão `claude-opus-5-5`) | `FINSIGHT_ANTHROPIC_API_KEY` |
+| OpenAI | chave de API | `FINSIGHT_OPENAI_API_KEY` |
+| Google Gemini | chave de API (`gemini-2.5-pro`, `gemini-2.5-flash` ou outro nome digitado) | `FINSIGHT_GEMINI_API_KEY` |
+| Ollama (local, sem chave) | endereço, ex.: `http://localhost:11434` | `FINSIGHT_OLLAMA_BASE_URL` |
+| Qualquer API compatível com OpenAI | endereço + chave (DeepSeek, Groq, OpenRouter, Mistral, vLLM…) | `FINSIGHT_CUSTOM_LLM_BASE_URL` e `FINSIGHT_CUSTOM_LLM_API_KEY` |
+| Simulado (`mock`) | nada | nenhuma |
 
-Depois de editar o `.env`, reinicie a API e escolha o provedor em **Configurações → Modelo de linguagem**. Se um provedor real falhar, a interface mostra o erro: o sistema nunca troca em silêncio por respostas simuladas.
+O provedor **simulado** não é IA: copia frases das fontes, serve para testar sem chave e aparece rotulado na tela. Se um provedor real falhar, a interface mostra o erro: o sistema nunca troca em silêncio por respostas simuladas. Em produção, defina `FINSIGHT_CREDENTIALS_KEY` (veja o [ADR-0011](docs/decisions/0011-encrypted-provider-credentials.md)).
 
 ## 🏗 Arquitetura
 
@@ -317,6 +340,7 @@ Os testes do backend cobrem, entre outros: isolamento entre organizações na bu
 
 ## 🔒 Segurança
 
+- Chaves de API salvas pela interface ficam cifradas; ver uma chave exige a senha da conta e é auditado.
 - Senhas com Argon2id; sessão com token de acesso curto e renovação rotativa, com detecção de reuso.
 - Papéis por organização; uma organização **nunca** recupera documentos de outra, e isso é imposto na própria consulta de busca.
 - Upload validado pela assinatura do arquivo, com limite de tamanho e proteção contra zip bomb.

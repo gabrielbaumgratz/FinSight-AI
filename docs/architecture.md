@@ -162,7 +162,7 @@ sequenceDiagram
 | Logging | Logs JSON do `structlog` com `request_id`, `org_id`, `user_id`, `job_id`. O texto dos documentos e os segredos nunca são registrados. |
 | Tracing | OpenTelemetry para FastAPI, SQLAlchemy, Celery, HTTPX; spans customizados por etapa do RAG (`rag.retrieve.vector`, `rag.rerank`, ...). A exportação OTLP é opcional (perfil Jaeger no Compose). |
 | Auditoria | Linha em `audit_logs` para login, upload, exclusão, reprocessamento, alteração de configurações, execução de avaliação e download de documento. |
-| Segredos | As chaves de API dos providers ficam apenas em variáveis de ambiente do servidor; o frontend recebe `configured: true/false`, nunca o conteúdo da chave. Veja o [ADR-0008](decisions/0008-provider-secrets-env-only.md). |
+| Segredos | As chaves de API dos providers vêm do ambiente do servidor ou são salvas pela interface, cifradas (Fernet) em `org_credentials`. O frontend recebe só `configured`/`key_saved` e os 4 últimos caracteres; a chave inteira exige a senha da conta. Veja os [ADR-0008](decisions/0008-provider-secrets-env-only.md) e [ADR-0011](decisions/0011-encrypted-provider-credentials.md). |
 | Conteúdo não confiável | O texto dos documentos é dado. Ele é envolvido em blocos de fonte delimitados, nunca concatenado às instruções do sistema; a ingestão sinaliza trechos com aparência de instrução. Veja [security.md](security.md). |
 
 ## 6. Topologia de deploy (Docker Compose)

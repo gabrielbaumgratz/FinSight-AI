@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { LangToggle } from '@/components/LangToggle'
+import { ProviderCredential } from '@/components/ProviderCredential'
 import { ErrorLine, PageHeader, Pill, Rows } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -83,7 +84,7 @@ export function Settings() {
         <>
           <Section
             title={t('Language model')}
-            description={t('Writes the answers from the retrieved passages. API keys stay on the server; this page shows which providers are connected.')}
+            description={t('Writes the answers from the retrieved passages. API keys are saved encrypted on the server and never shown without your password.')}
           >
             <h3 className="mb-1 text-sm font-medium">{t('Connect another provider')}</h3>
             <p className="mb-3 text-sm text-muted-foreground">
@@ -116,9 +117,15 @@ export function Settings() {
               })}
             </div>
 
+            {llm && <ProviderCredential provider={llm} name={providerName(llm)} admin={admin} />}
+
             {llm && !llm.configured && !llm.is_mock && (
               <div className="mt-4 rounded-lg border border-ember/50 bg-cite/50 p-4 text-sm" role="note">
-                <p className="mb-2 text-cite-foreground">{t('To connect it, add these to the server settings (.env) and restart the API:')}</p>
+                <p className="mb-2 text-cite-foreground">
+                  {llm.accepts_saved_key || llm.accepts_base_url
+                    ? t('Or add these to the server settings (.env) and restart the API:')
+                    : t('To connect it, add these to the server settings (.env) and restart the API:')}
+                </p>
                 <pre className="overflow-x-auto rounded-md bg-background p-3 font-mono text-[13px] leading-6 text-foreground">
                   {llm.env_vars.map((v) => `${v}=...`).join('\n')}
                 </pre>

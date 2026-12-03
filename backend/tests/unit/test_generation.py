@@ -172,3 +172,12 @@ def test_provider_catalog_lists_gemini_with_env_var():
 
     gemini = next(p for p in provider_catalog() if p.kind == "llm" and p.name == "gemini")
     assert gemini.env_vars == ["FINSIGHT_GEMINI_API_KEY"] and gemini.allows_custom_model
+
+
+def test_blank_api_key_env_means_not_configured(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("FINSIGHT_ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("FINSIGHT_CREDENTIALS_KEY", " ")
+    s = Settings()
+    assert s.anthropic_api_key is None and s.credentials_key is None

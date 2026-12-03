@@ -2,23 +2,116 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, Org, require_role
+from app.core.errors import NotFoundError, PermissionDeniedError
+from app.core.ratelimit import RateLimit
+from app.core.security import verify_password
 from app.models import AuditLog, Conversation, Document, ProcessingJob, UserPreferences
 from app.models.enums import JobStatus, Role
 from app.schemas.research import AISettingsOut, AISettingsUpdate, ProviderInfo
 from app.services.ai_settings import get_ai_settings, provider_catalog, update_ai_settings
 from app.services.audit import audit
+from app.services.credentials import (
+    delete_credential,
+    load_credential,
+    save_credential,
+    stored_rows,
+)
 
 router = APIRouter(tags=["platform"])
 
 
 @router.get("/settings/providers", response_model=list[ProviderInfo])
-async def providers(_: Org):
-    return provider_catalog()
+async def providers(ctx: Org, db: DbSession):
+    return provider_catalog(await stored_rows(db, ctx.organization_id))
+
+
+class CredentialIn(BaseModel):
+    api_key: str | None = Field(default=None, max_length=1000)
+    base_url: str | None = Field(default=None, max_length=500)
+
+
+class RevealIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class RevealOut(BaseModel):
+    api_key: str
+
+
+@router.put("/settings/credentials/{provider}", response_model=list[ProviderInfo])
+async def put_credential(
+    provider: str,
+    body: CredentialIn,
+    request: Request,
+    db: DbSession,
+    ctx: Annotated[Org, require_role(Role.ADMIN)],
+):
+    await save_credential(db, ctx.organization_id, ctx.user.id, provider, body.api_key, body.base_url)
+    audit(
+        db,
+        "settings.credential_save",
+        request=request,
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        provider=provider,
+        key_changed=bool(body.api_key and body.api_key.strip()),
+    )
+    await db.commit()
+    return provider_catalog(await stored_rows(db, ctx.organization_id))
+
+
+@router.delete("/settings/credentials/{provider}", response_model=list[ProviderInfo])
+async def remove_credential(
+    provider: str, request: Request, db: DbSession, ctx: Annotated[Org, require_role(Role.ADMIN)]
+):
+    await delete_credential(db, ctx.organization_id, provider)
+    audit(
+        db,
+        "settings.credential_delete",
+        request=request,
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        provider=provider,
+    )
+    await db.commit()
+    return provider_catalog(await stored_rows(db, ctx.organization_id))
+
+
+@router.post(
+    "/settings/credentials/{provider}/reveal",
+    response_model=RevealOut,
+    dependencies=[Depends(RateLimit("auth"))],
+    status_code=status.HTTP_200_OK,
+)
+async def reveal_credential(
+    provider: str,
+    body: RevealIn,
+    request: Request,
+    db: DbSession,
+    ctx: Annotated[Org, require_role(Role.ADMIN)],
+):
+    """Mostra a chave salva só depois de conferir a senha do usuário. Toda tentativa é auditada."""
+    ok = verify_password(body.password, ctx.user.password_hash)
+    audit(
+        db,
+        "settings.credential_reveal" if ok else "settings.credential_reveal_denied",
+        request=request,
+        organization_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        provider=provider,
+    )
+    await db.commit()
+    if not ok:
+        raise PermissionDeniedError("Incorrect password")
+    cred = await load_credential(db, ctx.organization_id, provider)
+    if cred is None or not cred.api_key:
+        raise NotFoundError("No saved key for this provider")
+    return RevealOut(api_key=cred.api_key)
 
 
 @router.get("/settings/ai", response_model=AISettingsOut)

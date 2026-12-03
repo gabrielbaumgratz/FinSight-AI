@@ -55,7 +55,7 @@ O corpus de avaliação inclui um relatório (Solace Q2 2025) com uma instruçã
 | Logs | JSON estruturado com `request_id`, `org_id`, `user_id`; chaves sensíveis (`password`, `token`, `api_key`...) são mascaradas; texto de documento não é logado |
 | Auditoria | `audit_logs` para login, falha de login, upload, exclusão, reprocessamento, download do original, verificação de métrica e mudança de settings |
 | Cabeçalhos | `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; CORS restrito às origens configuradas |
-| Segredos | Somente em variáveis de ambiente do servidor ([ADR-0008](decisions/0008-provider-secrets-env-only.md)) |
+| Segredos | Variáveis de ambiente do servidor, ou salvos pela interface cifrados (Fernet); revelar uma chave exige a senha, tem limite de tentativas e fica na auditoria ([ADR-0011](decisions/0011-encrypted-provider-credentials.md)) |
 | SQL | Valores sempre como parâmetros vinculados; a `tsquery` é montada só com `[a-z0-9]` (teste `test_tsquery_is_sanitized`) |
 | Contêineres | Usuário não-root (`uid 10001`) nas imagens da API e do worker; portas publicadas só em `127.0.0.1` |
 

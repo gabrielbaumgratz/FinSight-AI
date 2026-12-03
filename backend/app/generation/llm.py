@@ -7,10 +7,13 @@ ProviderError; nunca é trocada silenciosamente pelo mock (ADR-0006).
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from app.core.config import get_settings
 from app.core.errors import ProviderError, ProviderNotConfiguredError
+
+if TYPE_CHECKING:
+    from app.services.credentials import Credential
 
 
 @dataclass(slots=True)
@@ -53,14 +56,19 @@ class AnthropicProvider:
         "claude-sonnet-5-5",
     }
 
-    def __init__(self, model: str, effort: str = "medium") -> None:
+    def __init__(self, model: str, effort: str = "medium", api_key: str | None = None) -> None:
         s = get_settings()
-        if s.anthropic_api_key is None:
-            raise ProviderNotConfiguredError("FINSIGHT_ANTHROPIC_API_KEY is not set")
+        if api_key is None and s.anthropic_api_key is not None:
+            api_key = s.anthropic_api_key.get_secret_value()
+        if api_key is None:
+            raise ProviderNotConfiguredError(
+                "Anthropic API key is not set (Settings or FINSIGHT_ANTHROPIC_API_KEY)"
+            )
         import anthropic
 
         self._anthropic = anthropic
-        self.client = anthropic.AsyncAnthropic(api_key=s.anthropic_api_key.get_secret_value())
+        self.api_key = api_key
+        self.client = anthropic.AsyncAnthropic(api_key=api_key)
         self.model = model
         self.effort = effort
 
@@ -190,42 +198,56 @@ class MockExtractiveLLM:
         return self._answer(request)
 
 
-def get_llm(provider: str | None = None, model: str | None = None) -> LLMProvider:
+def get_llm(
+    provider: str | None = None,
+    model: str | None = None,
+    creds: "Credential | None" = None,
+) -> LLMProvider:
+    """creds: chave/endereço salvos pela interface; têm prioridade sobre as variáveis de ambiente."""
     s = get_settings()
     provider = provider or s.default_llm_provider
+    key = creds.api_key if creds else None
+    url = creds.base_url if creds else None
+
+    def secret(env_value) -> str | None:
+        return key or (env_value.get_secret_value() if env_value is not None else None)
+
     if provider == "anthropic":
-        return AnthropicProvider(model or s.default_llm_model)
+        return AnthropicProvider(model or s.default_llm_model, api_key=key)
     if provider == "openai":
-        if s.openai_api_key is None:
-            raise ProviderNotConfiguredError("FINSIGHT_OPENAI_API_KEY is not set")
-        return OpenAICompatibleProvider(
-            "openai", model or "gpt-5", s.openai_base_url, s.openai_api_key.get_secret_value()
-        )
+        api_key = secret(s.openai_api_key)
+        if api_key is None:
+            raise ProviderNotConfiguredError(
+                "OpenAI API key is not set (Settings or FINSIGHT_OPENAI_API_KEY)"
+            )
+        return OpenAICompatibleProvider("openai", model or "gpt-5", url or s.openai_base_url, api_key)
     if provider == "ollama":
-        if not s.ollama_base_url:
-            raise ProviderNotConfiguredError("FINSIGHT_OLLAMA_BASE_URL is not set")
-        return OpenAICompatibleProvider(
-            "ollama", model or s.ollama_model, s.ollama_base_url.rstrip("/") + "/v1", "ollama"
-        )
+        base = url or s.ollama_base_url
+        if not base:
+            raise ProviderNotConfiguredError(
+                "Ollama address is not set (Settings or FINSIGHT_OLLAMA_BASE_URL)"
+            )
+        return OpenAICompatibleProvider("ollama", model or s.ollama_model, base.rstrip("/") + "/v1", "ollama")
     if provider == "gemini":
-        if s.gemini_api_key is None:
-            raise ProviderNotConfiguredError("FINSIGHT_GEMINI_API_KEY is not set")
+        api_key = secret(s.gemini_api_key)
+        if api_key is None:
+            raise ProviderNotConfiguredError(
+                "Gemini API key is not set (Settings or FINSIGHT_GEMINI_API_KEY)"
+            )
         return OpenAICompatibleProvider(
             "gemini",
             model or "gemini-2.5-flash",
             "https://generativelanguage.googleapis.com/v1beta/openai/",
-            s.gemini_api_key.get_secret_value(),
+            api_key,
         )
     if provider == "custom":
-        if not s.custom_llm_base_url or s.custom_llm_api_key is None:
-            raise ProviderNotConfiguredError(
-                "FINSIGHT_CUSTOM_LLM_BASE_URL and FINSIGHT_CUSTOM_LLM_API_KEY must both be set"
-            )
+        api_key = secret(s.custom_llm_api_key)
+        base = url or s.custom_llm_base_url
+        if not base or api_key is None:
+            raise ProviderNotConfiguredError("The custom provider needs both an address and an API key")
         if not model:
             raise ProviderNotConfiguredError("Choose a model name for the custom provider")
-        return OpenAICompatibleProvider(
-            "custom", model, s.custom_llm_base_url, s.custom_llm_api_key.get_secret_value()
-        )
+        return OpenAICompatibleProvider("custom", model, base, api_key)
     if provider == "mock":
         if not s.allow_mock_providers:
             raise ProviderNotConfiguredError("Mock providers are disabled")
@@ -236,5 +258,7 @@ def get_llm(provider: str | None = None, model: str | None = None) -> LLMProvide
 def get_fast_llm(main: LLMProvider) -> LLMProvider:
     """Modelo barato para condensação de pergunta e multi-query (mesmo provedor)."""
     if main.provider == "anthropic":
-        return AnthropicProvider(get_settings().fast_llm_model, effort="low")
+        return AnthropicProvider(
+            get_settings().fast_llm_model, effort="low", api_key=getattr(main, "api_key", None)
+        )
     return main

@@ -94,3 +94,11 @@ async def client(clean_db):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture
+async def db_session(client):
+    from app.database.session import get_async_sessionmaker
+
+    async with get_async_sessionmaker()() as session:
+        yield session

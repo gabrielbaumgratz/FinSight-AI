@@ -1,6 +1,6 @@
 # ADR-0008: As chaves de API dos providers ficam apenas no ambiente do servidor
 
-- **Status:** Aceito
+- **Status:** Parcialmente substituído pelo [ADR-0011](0011-encrypted-provider-credentials.md) (chaves também podem ser salvas, cifradas, pela interface)
 - **Data:** 2026-12-01
 
 ## Contexto

@@ -78,7 +78,7 @@ flowchart LR
 | **Comparison** | Reports side by side with variation computed **in code** (never by the AI); refuses to compare different currencies |
 | **Organizations** | One workspace per company or client, fully separated; owner, admin, analyst and viewer roles |
 | **Guided tour** | First-visit walkthrough in English, Portuguese and Spanish, highlighting real UI elements |
-| **Your choice of AI** | Anthropic Claude, OpenAI, Google Gemini, local Ollama and any OpenAI-compatible service, with free-form model names |
+| **Your choice of AI** | Anthropic Claude, OpenAI, Google Gemini, local Ollama and any OpenAI-compatible service, with free-form model names; the API key is saved encrypted from the Settings screen itself |
 | **Evaluation** | Recall@K, MRR, nDCG, faithfulness and citation correctness, with 27 questions (5 unanswerable) and 6 configurations compared |
 | **Interface** | Light and dark themes, English, Portuguese and Spanish, works on mobile |
 
@@ -158,39 +158,28 @@ The switcher at the top of the sidebar changes organization and creates new ones
 
 ## 🚀 Installation
 
-### Option A: Docker (recommended)
+> **Never heard of Docker? You can ignore it.** Docker packages everything to run the same on any machine, which is useful for servers. To use or try FinSight on your own computer you **don't need it**: use Option A.
 
-Requires Docker Desktop (or Docker Engine with Compose v2).
+First get the project (or use **Code → Download ZIP** on GitHub and extract it):
 
 ```bash
 git clone https://github.com/gabrielbaumgratz/FinSight-AI.git
 cd FinSight-AI
-cp .env.example .env
 ```
 
-Generate a secret and paste it into `FINSIGHT_JWT_SECRET` in `.env`:
+### Option A: no Docker, one command (Windows)
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+Requires [Python 3.12 with uv](https://docs.astral.sh/uv/) and [Node 22+](https://nodejs.org). PostgreSQL with pgvector is embedded, so there is no database or Redis to install.
+
+```powershell
+.\iniciar.ps1
 ```
 
-With no AI key you can still try everything: set `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` in `.env`.
+The script creates `.env` (with a fresh secret), installs dependencies, starts the API, worker and UI, and opens http://localhost:5173. The first run takes a few minutes. The AI starts **mocked**: to use a real one, paste your key in **Settings** ([how](#-connect-an-ai)). Press Enter in the script window to stop everything.
 
-```bash
-docker compose up --build
-```
+### Option B: no Docker, step by step (Windows, macOS or Linux)
 
-| Service | Address |
-|---|---|
-| App | http://localhost:8080 |
-| API and interactive docs | http://localhost:8000/api/v1/docs |
-| Jaeger (optional) | `docker compose --profile observability up` → http://localhost:16686 |
-
-> `docker compose` and the CI workflow are written but **have not been run yet** by the author (the development machine had no Docker). If something fails, please open an issue.
-
-### Option B: without Docker (Windows, macOS or Linux)
-
-Requires **Python 3.12** with [uv](https://docs.astral.sh/uv/) and **Node 22+**. PostgreSQL with pgvector is embedded (the `pgserver` package), so there is no database or Redis to install.
+Does the same as the script, by hand:
 
 ```bash
 # 1) Backend: API + processing worker
@@ -221,20 +210,54 @@ uv run python scripts/seed_demo.py
 
 </details>
 
+### Option C: Docker (optional, for servers)
+
+Requires Docker Desktop (or Docker Engine with Compose v2).
+
+```bash
+cp .env.example .env
+```
+
+Generate a secret and paste it into `FINSIGHT_JWT_SECRET` in `.env`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+With no AI key you can still try everything: set `FINSIGHT_DEFAULT_LLM_PROVIDER=mock` in `.env`.
+
+```bash
+docker compose up --build
+```
+
+| Service | Address |
+|---|---|
+| App | http://localhost:8080 |
+| API and interactive docs | http://localhost:8000/api/v1/docs |
+| Jaeger (optional) | `docker compose --profile observability up` → http://localhost:16686 |
+
+> `docker compose` and the CI workflow are written but **have not been run yet** by the author (the development machine had no Docker). If something fails, please open an issue.
+
 ## 🔌 Connect an AI
 
-Answers need a language model. **Keys stay on the server only** (`.env` file) and never reach the browser; the **Settings** page shows what is connected and which variable is missing.
+Answers need a language model. The easiest way: **Settings → Language model**, pick the provider, paste the key and click **Save**. No file editing, no restart.
 
-| Provider | Variables in `.env` | Note |
+![API key saved in Settings](docs/assets/screenshots/22-api-key-settings.png)
+
+- The key is stored **encrypted** on the server and shown **hidden** (only the last 4 characters).
+- To see the full key, **Show** asks for your account password; it hides itself again after 30 seconds. Only admins can view it, and every attempt is audited.
+- The `.env` works too (handy on a server): a key saved in the UI takes priority.
+
+| Provider | What to paste in Settings | `.env` alternative |
 |---|---|---|
-| Anthropic Claude | `FINSIGHT_ANTHROPIC_API_KEY` | Default model `claude-opus-5-5` |
-| OpenAI | `FINSIGHT_OPENAI_API_KEY` | |
-| Google Gemini | `FINSIGHT_GEMINI_API_KEY` | `gemini-2.5-pro`, `gemini-2.5-flash` or any typed name |
-| Ollama (local, no key) | `FINSIGHT_OLLAMA_BASE_URL` | E.g. `http://localhost:11434` |
-| Any OpenAI-compatible API | `FINSIGHT_CUSTOM_LLM_BASE_URL` and `FINSIGHT_CUSTOM_LLM_API_KEY` | DeepSeek, Groq, OpenRouter, Mistral, vLLM… |
-| Mock (`mock`) | none | **Not AI.** Copies sentences from the sources; for testing without a key. Labeled on screen |
+| Anthropic Claude | API key (default model `claude-opus-5-5`) | `FINSIGHT_ANTHROPIC_API_KEY` |
+| OpenAI | API key | `FINSIGHT_OPENAI_API_KEY` |
+| Google Gemini | API key (`gemini-2.5-pro`, `gemini-2.5-flash` or any typed name) | `FINSIGHT_GEMINI_API_KEY` |
+| Ollama (local, no key) | address, e.g. `http://localhost:11434` | `FINSIGHT_OLLAMA_BASE_URL` |
+| Any OpenAI-compatible API | address + key (DeepSeek, Groq, OpenRouter, Mistral, vLLM…) | `FINSIGHT_CUSTOM_LLM_BASE_URL` and `FINSIGHT_CUSTOM_LLM_API_KEY` |
+| Mock (`mock`) | nothing | none |
 
-After editing `.env`, restart the API and pick the provider under **Settings → Language model**. If a real provider fails, the UI shows the error: the system never silently falls back to mock answers.
+The **mock** provider is not AI: it copies sentences from the sources, is for testing without a key, and is labeled on screen. If a real provider fails, the UI shows the error: the system never silently falls back to mock answers. In production, set `FINSIGHT_CREDENTIALS_KEY` (see [ADR-0011](docs/decisions/0011-encrypted-provider-credentials.md); the ADRs are in Portuguese).
 
 ## 🏗 Architecture
 
@@ -317,6 +340,7 @@ Backend tests cover, among others: isolation between organizations in search, se
 
 ## 🔒 Security
 
+- API keys saved from the UI are stored encrypted; viewing one requires the account password and is audited.
 - Passwords with Argon2id; sessions with a short-lived access token and rotating refresh, with reuse detection.
 - Per-organization roles; one organization **never** retrieves another's documents, enforced in the search query itself.
 - Uploads validated by file signature, with size limits and zip-bomb protection.

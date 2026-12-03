@@ -232,6 +232,11 @@ export interface ProviderInfo {
   env_vars: string[]
   label: string | null
   allows_custom_model: boolean
+  accepts_saved_key: boolean
+  accepts_base_url: boolean
+  key_saved: boolean
+  key_hint: string | null
+  base_url: string | null
 }
 
 export interface RAGConfig {

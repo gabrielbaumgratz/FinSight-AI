@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Segurança
     jwt_secret: SecretStr = SecretStr("change-me-in-production-at-least-32-bytes!!")
     jwt_algorithm: str = "HS256"
+    # Chave Fernet para cifrar chaves de API salvas pela interface. Vazio: derivada do jwt_secret.
+    credentials_key: SecretStr | None = None
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     # Tolerância para duas renovações simultâneas (abas, recarga rápida). Reuso fora dela revoga a família.
@@ -75,6 +77,21 @@ class Settings(BaseSettings):
     log_json: bool = True
     otel_enabled: bool = False
     otel_exporter_endpoint: str = "http://localhost:4318"
+
+    @field_validator(
+        "credentials_key",
+        "anthropic_api_key",
+        "openai_api_key",
+        "gemini_api_key",
+        "custom_llm_api_key",
+        "voyage_api_key",
+        "cohere_api_key",
+        mode="before",
+    )
+    @classmethod
+    def _blank_secret_is_none(cls, v):
+        # .env.example e docker-compose passam chaves vazias; vazio significa "não configurado".
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator("cors_origins", mode="before")
     @classmethod

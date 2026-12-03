@@ -1,7 +1,7 @@
 """Resolução das escolhas de IA por organização (provedores, modelos, parâmetros de RAG).
 
 rag_config no banco: {"retrieval": RAGConfig, "embedding_provider", "embedding_model",
-"chunking": ChunkingConfig}. Segredos nunca passam por aqui (ADR-0008).
+"chunking": ChunkingConfig}. Segredos ficam em org_credentials (cifrados), nunca em rag_config.
 """
 
 import uuid
@@ -14,6 +14,7 @@ from app.models import OrgAISettings
 from app.rag.config import RAGConfig
 from app.rag.pipeline import AISelection
 from app.schemas.research import AISettingsOut, AISettingsUpdate, ProviderInfo
+from app.services.credentials import NEEDS_BASE_URL, NEEDS_KEY, load_credential
 
 LLM_MODELS = {
     "anthropic": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
@@ -50,14 +51,21 @@ LABELS = {
 }
 
 
-def provider_catalog() -> list[ProviderInfo]:
+def provider_catalog(stored: dict | None = None) -> list[ProviderInfo]:
+    stored = stored or {}
     s = get_settings()
+
+    def saved(name: str, key: bool = True) -> bool:
+        row = stored.get(name)
+        return bool(row and (row.api_key_encrypted if key else row.base_url))
+
     configured = {
-        "anthropic": s.anthropic_api_key is not None,
-        "openai": s.openai_api_key is not None,
-        "gemini": s.gemini_api_key is not None,
-        "custom": bool(s.custom_llm_base_url and s.custom_llm_api_key is not None),
-        "ollama": bool(s.ollama_base_url),
+        "anthropic": saved("anthropic") or s.anthropic_api_key is not None,
+        "openai": saved("openai") or s.openai_api_key is not None,
+        "gemini": saved("gemini") or s.gemini_api_key is not None,
+        "custom": (saved("custom") and bool(stored["custom"].base_url))
+        or bool(s.custom_llm_base_url and s.custom_llm_api_key is not None),
+        "ollama": saved("ollama", key=False) or bool(s.ollama_base_url),
         "mock": s.allow_mock_providers,
         "fastembed": True,
         "voyage": s.voyage_api_key is not None,
@@ -75,6 +83,11 @@ def provider_catalog() -> list[ProviderInfo]:
             env_vars=ENV_VARS.get(n, []),
             label=s.custom_llm_label if n == "custom" else LABELS.get(n),
             allows_custom_model=n in ("custom", "ollama", "openai", "gemini", "anthropic"),
+            accepts_saved_key=n in NEEDS_KEY,
+            accepts_base_url=n in NEEDS_BASE_URL,
+            key_saved=bool(stored.get(n) and stored[n].api_key_encrypted),
+            key_hint=stored[n].key_hint if stored.get(n) else None,
+            base_url=stored[n].base_url if stored.get(n) else None,
         )
         for n, m in LLM_MODELS.items()
     ]
@@ -164,7 +177,10 @@ async def resolve_selection(
     cfg = settings.rag_config
     if overrides:
         cfg = RAGConfig(**{**cfg.model_dump(), **overrides})
-    llm = get_llm(settings.llm_provider, settings.llm_model) if need_llm else None
+    llm = None
+    if need_llm:
+        creds = await load_credential(db, org_id, settings.llm_provider)
+        llm = get_llm(settings.llm_provider, settings.llm_model, creds)
     return AISelection(
         llm=llm,  # type: ignore[arg-type]
         embedding_provider=settings.embedding_provider,

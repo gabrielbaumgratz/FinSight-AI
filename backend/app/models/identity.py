@@ -83,3 +83,21 @@ class OrgAISettings(Timestamps, Base):
     reranker: Mapped[str] = mapped_column(String(32))
     rag_config: Mapped[dict] = mapped_column(JSONB, default=dict)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class OrgCredential(Timestamps, Base):
+    """Chave de API (cifrada) e URL base de um provedor, salvas por organização pela interface.
+
+    A chave nunca é devolvida pela API em texto claro, exceto na rota de revelar, que exige a senha.
+    """
+
+    __tablename__ = "org_credentials"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    api_key_encrypted: Mapped[str | None] = mapped_column(String(2000))
+    key_hint: Mapped[str | None] = mapped_column(String(8))  # últimos caracteres, para identificar
+    base_url: Mapped[str | None] = mapped_column(String(500))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

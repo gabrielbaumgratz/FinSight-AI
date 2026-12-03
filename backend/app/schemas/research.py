@@ -185,6 +185,12 @@ class ProviderInfo(BaseModel):
     env_vars: list[str] = []
     label: str | None = None
     allows_custom_model: bool = False
+    # Credencial salva pela interface (a chave em si nunca vai aqui; só os últimos caracteres).
+    accepts_saved_key: bool = False
+    accepts_base_url: bool = False
+    key_saved: bool = False
+    key_hint: str | None = None
+    base_url: str | None = None
 
 
 class AISettingsOut(BaseModel):
