@@ -344,7 +344,7 @@ The technical docs are written in Portuguese.
 
 Works end to end locally: ingestion, search, cited answers, comparisons, evaluation and UI.
 
-**Not yet verified:** `docker compose` and the CI workflow (written, never run) and answers from a real language model (needs a key or Ollama). UI translation covers sign-in, menu, overview, documents, research, settings and the tour; Compare, Evaluation and document detail are still English only.
+**Not yet verified:** `docker compose` and the CI workflow (written, never run) and answers from a real language model (needs a key or Ollama). The UI is translated (English, Portuguese, Spanish); API error messages and some backend-generated text remain in English.
 
 **Next steps:** evaluate generation with a real model and publish the report; a larger evaluation corpus with real public filings (SEC EDGAR); narrative summaries in comparisons; AI-written context to improve retrieval; PostgreSQL Row-Level Security; S3 storage; antivirus on upload.
 
@@ -352,4 +352,4 @@ Works end to end locally: ingestion, search, cited answers, comparisons, evaluat
 
 Made by **Gabriel Baumgratz** · [github.com/gabrielbaumgratz](https://github.com/gabrielbaumgratz)
 
-**License:** not yet chosen; until one is, all rights are reserved by the author.
+**License:** [MIT](LICENSE).

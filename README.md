@@ -342,7 +342,7 @@ Detalhes e checklist OWASP em [docs/security.md](docs/security.md).
 
 Funciona de ponta a ponta localmente: ingestão, busca, respostas citadas, comparações, avaliação e interface.
 
-**Ainda não verificado:** o `docker compose` e o workflow de CI (escritos, nunca executados) e respostas de um modelo de linguagem real (exige uma chave ou o Ollama). A tradução da interface cobre login, menu, visão geral, documentos, pesquisa, configurações e o tour; Comparar, Avaliação e o detalhe do documento ainda estão em inglês.
+**Ainda não verificado:** o `docker compose` e o workflow de CI (escritos, nunca executados) e respostas de um modelo de linguagem real (exige uma chave ou o Ollama). A interface está traduzida (português, inglês e espanhol); mensagens de erro vindas da API e alguns textos gerados pelo backend continuam em inglês.
 
 **Próximos passos:** avaliar a geração com um modelo real e publicar o relatório; corpus de avaliação maior com relatórios públicos reais (SEC EDGAR); resumo narrativo nas comparações; contexto escrito por IA para melhorar a busca; Row-Level Security no PostgreSQL; armazenamento S3; antivírus no upload.
 
@@ -350,4 +350,4 @@ Funciona de ponta a ponta localmente: ingestão, busca, respostas citadas, compa
 
 Feito por **Gabriel Baumgratz** · [github.com/gabrielbaumgratz](https://github.com/gabrielbaumgratz)
 
-**Licença:** ainda não definida; até a escolha de uma, todos os direitos ficam reservados ao autor.
+**Licença:** [MIT](LICENSE).

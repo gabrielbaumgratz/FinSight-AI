@@ -97,7 +97,7 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
             <select id="document_type" name="document_type" className={`${SELECT} w-full`} defaultValue="">
               <option value="">{t('Detect')}</option>
               {Object.entries(DOC_TYPE_LABEL).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
+                <option key={v} value={v}>{t(l)}</option>
               ))}
             </select>
           </div>
@@ -194,7 +194,7 @@ export function Documents() {
         <select aria-label="Document type" className={SELECT} value={filters.document_type} onChange={(e) => setFilter('document_type', e.target.value)}>
           <option value="">{t('All types')}</option>
           {Object.entries(DOC_TYPE_LABEL).map(([v, l]) => (
-            <option key={v} value={v}>{l}</option>
+            <option key={v} value={v}>{t(l)}</option>
           ))}
         </select>
         <select aria-label="Fiscal year" className={SELECT} value={filters.fiscal_year} onChange={(e) => setFilter('fiscal_year', e.target.value)}>
@@ -250,7 +250,7 @@ export function Documents() {
                       <span className="block truncate text-xs text-muted-foreground">{v?.original_filename}</span>
                     </td>
                     <td className="py-3 pr-4">{d.company?.name ?? <span className="text-muted-foreground">—</span>}</td>
-                    <td className="py-3 pr-4 text-muted-foreground">{DOC_TYPE_LABEL[d.document_type]}</td>
+                    <td className="py-3 pr-4 text-muted-foreground">{t(DOC_TYPE_LABEL[d.document_type])}</td>
                     <td className="num py-3 text-right">{period(d.fiscal_year, d.fiscal_period)}</td>
                     <td className="num py-3 text-right">{v?.page_count ?? '—'}</td>
                     <td className="num py-3 text-right">{v?.extracted_metadata.chunks ?? '—'}</td>
